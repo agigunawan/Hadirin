@@ -4,6 +4,12 @@ import mysql from 'mysql2/promise';
 import { drizzle } from 'drizzle-orm/mysql2';
 import * as schema from './schema';
 
+try {
+  process.loadEnvFile?.();
+} catch {
+  // Ignore when .env is absent in serverless/production
+}
+
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '']);
 
 function resolveSslOptions(host: string) {
