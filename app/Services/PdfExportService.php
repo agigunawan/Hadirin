@@ -40,6 +40,12 @@ final class PdfExportService
             return $row;
         });
 
+        $fontDir = storage_path('fonts');
+        if (! is_dir($fontDir)) {
+            @mkdir($fontDir, 0777, true);
+        }
+        $writableFontDir = (is_dir($fontDir) && is_writable($fontDir)) ? $fontDir : sys_get_temp_dir();
+
         $pdf = Pdf::loadView('exports.spj-pdf', [
             'event' => $event,
             'columns' => $columns,
@@ -47,6 +53,9 @@ final class PdfExportService
             'pimpinan' => $pimpinan,
         ])
             ->setPaper('a4', 'landscape')
+            ->setOption('font_dir', $writableFontDir)
+            ->setOption('font_cache', $writableFontDir)
+            ->setOption('temp_dir', sys_get_temp_dir())
             // Disable remote fetches so DomPDF never deadlocks on local storage URLs.
             ->setOption('enable_remote', false)
             ->setOption('isHtml5ParserEnabled', true);

@@ -142,7 +142,7 @@ final class SignatureImageService
 
         $width = imagesx($source);
         $height = imagesy($source);
-        if ($width <= 1 || $height <= 1) {
+        if ($width <= 1 || $height <= 1 || ($width * $height) > 2500000) {
             return null;
         }
 
@@ -150,9 +150,10 @@ final class SignatureImageService
         $minY = $height;
         $maxX = -1;
         $maxY = -1;
+        $step = max(1, (int) floor(max($width, $height) / 400));
 
-        for ($y = 0; $y < $height; $y++) {
-            for ($x = 0; $x < $width; $x++) {
+        for ($y = 0; $y < $height; $y += $step) {
+            for ($x = 0; $x < $width; $x += $step) {
                 $rgba = imagecolorat($source, $x, $y);
                 $alpha = ($rgba >> 24) & 0x7F;
                 if ($alpha >= 115) {
@@ -187,7 +188,7 @@ final class SignatureImageService
 
         $inkWidth = $maxX - $minX + 1;
         $inkHeight = $maxY - $minY + 1;
-        $padding = max(4, (int) round(min($inkWidth, $inkHeight) * 0.08));
+        $padding = max(6, $step * 2, (int) round(min($inkWidth, $inkHeight) * 0.08));
 
         $cropX = max(0, $minX - $padding);
         $cropY = max(0, $minY - $padding);

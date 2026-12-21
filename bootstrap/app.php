@@ -25,8 +25,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
 if (env('APP_STORAGE')) {
     $storagePath = env('APP_STORAGE');
-    if (!is_dir($storagePath.'/framework/views')) {
+    if (!is_dir($storagePath.'/framework/views') || !is_dir($storagePath.'/fonts')) {
         @mkdir($storagePath.'/app', 0777, true);
+        @mkdir($storagePath.'/fonts', 0777, true);
         @mkdir($storagePath.'/framework/cache/data', 0777, true);
         @mkdir($storagePath.'/framework/views', 0777, true);
         @mkdir($storagePath.'/framework/sessions', 0777, true);

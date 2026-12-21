@@ -19,11 +19,14 @@ final class SwafotoThumbnailService
             return null;
         }
 
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $detectedMime = $finfo->buffer($binary);
-        $mime = in_array($detectedMime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)
-            ? $detectedMime
-            : 'image/jpeg';
+        $mime = 'image/jpeg';
+        if (class_exists(\finfo::class)) {
+            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+            $detectedMime = $finfo->buffer($binary);
+            if (in_array($detectedMime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
+                $mime = $detectedMime;
+            }
+        }
 
         return 'data:' . $mime . ';base64,' . base64_encode($binary);
     }
