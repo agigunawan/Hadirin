@@ -1,0 +1,43 @@
+---
+import { asc, desc, eq } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { SignatoriesManager, type SignatoryRow } from '@/components/SignatoriesManager';
+import { db } from '@/db';
+import { signatories } from '@/db/schema';
+import { getClientIp } from '@/lib/request';
+import { handleSignatoryAction } from '@/lib/services/signatories';
+
+const user = Astro.locals.user!;
+const isSuperAdmin = user.role === 'SUPER_ADMIN';
+
+if (Astro.request.method === 'POST') {
+  const outcome = await handleSignatoryAction({
+    formData: await Astro.request.formData(),
+    actor: user,
+    ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+  });
+  if (outcome) {
+    if (outcome.status === 403) return new Response('Forbidden', { status: 403 });
+    return Astro.redirect(
+      `/admin-tim-kerja/signatories?${outcome.type}=${encodeURIComponent(outcome.message)}`
+    );
+  }
+}
+
+const rows: SignatoryRow[] = await db
+  .select({
+    id: signatories.id,
+    name: signatories.name,
+    nip: signatories.nip,
+    position: signatories.position,
+    signatureData: signatories.signatureData,
+    isDefault: signatories.isDefault,
+  })
+  .from(signatories)
+  .where(isSuperAdmin ? undefined : eq(signatories.userId, user.id))
+  .orderBy(desc(signatories.isDefault), asc(signatories.name));
+---
+
+<AppLayout title="Profil Penandatangan">
+  <SignatoriesManager client:load signatories={rows} />
+</AppLayout>

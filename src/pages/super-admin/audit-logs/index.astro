@@ -1,0 +1,153 @@
+---
+import { and, count, desc, eq, like, or } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { db } from '@/db';
+import { auditLogs } from '@/db/schema';
+
+const search = (Astro.url.searchParams.get('search') ?? '').trim();
+const actionFilter = (Astro.url.searchParams.get('action') ?? '').trim();
+const page = Math.max(1, Number(Astro.url.searchParams.get('page') ?? 1) || 1);
+const perPage = 25;
+
+const conditions = [];
+if (search) {
+  const pattern = `%${search}%`;
+  conditions.push(or(like(auditLogs.username, pattern), like(auditLogs.detail, pattern))!);
+}
+if (actionFilter) {
+  conditions.push(eq(auditLogs.action, actionFilter));
+}
+
+const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+const [{ total }] = await db.select({ total: count() }).from(auditLogs).where(whereClause);
+const totalPages = Math.max(1, Math.ceil(Number(total) / perPage));
+
+const logs = await db
+  .select()
+  .from(auditLogs)
+  .where(whereClause)
+  .orderBy(desc(auditLogs.timestamp))
+  .limit(perPage)
+  .offset((page - 1) * perPage);
+
+const actionRows = await db.selectDistinct({ action: auditLogs.action }).from(auditLogs);
+const actions = actionRows.map((a) => a.action);
+
+const buildPageUrl = (target: number) => {
+  const p = new URLSearchParams();
+  if (search) p.set('search', search);
+  if (actionFilter) p.set('action', actionFilter);
+  p.set('page', String(target));
+  return `/super-admin/audit-logs?${p.toString()}`;
+};
+---
+
+<AppLayout title="Audit Log Sistem">
+  <div class="space-y-6">
+    <div>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Audit Log Sistem</h1>
+      <p class="text-sm text-slate-500">
+        Rekam jejak aktivitas login, perubahan kegiatan, presensi, dan konfigurasi.
+      </p>
+    </div>
+
+    <div class="bg-white rounded-3xl border border-slate-200 p-4">
+      <form method="GET" action="/super-admin/audit-logs" class="flex flex-col md:flex-row gap-3">
+        <input
+          name="search"
+          value={search}
+          placeholder="Cari username atau detail aktivitas..."
+          class="flex-1 h-10 rounded-xl border border-slate-200 px-3 text-sm"
+        />
+        <select
+          name="action"
+          class="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm"
+        >
+          <option value="">Semua Aksi</option>
+          {actions.map((act) => (
+            <option value={act} selected={act === actionFilter}>
+              {act}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          class="h-10 px-5 rounded-xl border border-slate-200 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+        >
+          Filter
+        </button>
+      </form>
+    </div>
+
+    <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+            <tr>
+              <th class="px-4 py-3 font-bold">Waktu (WIB)</th>
+              <th class="px-4 py-3 font-bold">User</th>
+              <th class="px-4 py-3 font-bold">Aksi</th>
+              <th class="px-4 py-3 font-bold">Detail</th>
+              <th class="px-4 py-3 font-bold">IP Address</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {logs.length === 0 ? (
+              <tr>
+                <td colspan="5" class="text-center py-12 text-slate-500">
+                  Belum ada catatan audit log.
+                </td>
+              </tr>
+            ) : (
+              logs.map((log) => (
+                <tr class="hover:bg-slate-50/60">
+                  <td class="px-4 py-3 text-xs font-mono text-slate-600 whitespace-nowrap">
+                    {log.timestamp
+                      ? new Date(log.timestamp).toLocaleString('id-ID', {
+                          timeZone: 'Asia/Jakarta',
+                        })
+                      : '-'}
+                  </td>
+                  <td class="px-4 py-3 text-xs font-bold text-slate-800">{log.username}</td>
+                  <td class="px-4 py-3">
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
+                      {log.action}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 text-xs text-slate-700">{log.detail}</td>
+                  <td class="px-4 py-3 text-xs font-mono text-slate-500">{log.ipAddress || '-'}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+          <span>
+            Halaman {page} dari {totalPages}
+          </span>
+          <div class="flex gap-2">
+            {page > 1 && (
+              <a
+                href={buildPageUrl(page - 1)}
+                class="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold"
+              >
+                Sebelumnya
+              </a>
+            )}
+            {page < totalPages && (
+              <a
+                href={buildPageUrl(page + 1)}
+                class="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold"
+              >
+                Berikutnya
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  </div>
+</AppLayout>

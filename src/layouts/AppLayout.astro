@@ -1,0 +1,44 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import { AppShell } from '@/components/AppShell';
+
+interface Props {
+  title?: string;
+  successMessage?: string | null;
+  errorMessage?: string | null;
+  infoMessage?: string | null;
+}
+
+const {
+  title = 'Hadir In',
+  successMessage = Astro.url.searchParams.get('success'),
+  errorMessage = Astro.url.searchParams.get('error'),
+  infoMessage = Astro.url.searchParams.get('info'),
+} = Astro.props;
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect('/login');
+}
+---
+
+<BaseLayout title={`${title} — Presensi Online BBKK Tanjung Priok`}>
+  <AppShell client:load user={user} currentPath={Astro.url.pathname}>
+    {successMessage && (
+      <div class="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium shadow-xs">
+        {successMessage}
+      </div>
+    )}
+    {infoMessage && (
+      <div class="mb-6 p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800 text-sm font-medium shadow-xs">
+        {infoMessage}
+      </div>
+    )}
+    {errorMessage && (
+      <div class="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium shadow-xs">
+        {errorMessage}
+      </div>
+    )}
+    <slot />
+  </AppShell>
+</BaseLayout>

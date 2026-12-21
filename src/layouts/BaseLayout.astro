@@ -1,0 +1,26 @@
+---
+import '@/styles/global.css';
+
+interface Props {
+  title?: string;
+  bodyClass?: string;
+}
+
+const {
+  title = 'Hadir In — BBKK Tanjung Priok',
+  bodyClass = 'min-h-screen bg-background text-foreground antialiased',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>{title}</title>
+  </head>
+  <body class={bodyClass}>
+    <slot />
+  </body>
+</html>

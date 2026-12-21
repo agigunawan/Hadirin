@@ -1,0 +1,105 @@
+---
+import { or, sql } from 'drizzle-orm';
+import GuestLayout from '@/layouts/GuestLayout.astro';
+import { LoginForm } from '@/components/LoginForm';
+import { db } from '@/db';
+import { users } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import {
+  isLoginRateLimited,
+  sealSessionUser,
+  setSessionCookie,
+  verifyPassword,
+} from '@/lib/auth';
+import type { UserRole } from '@/lib/enums';
+import { getClientIp } from '@/lib/request';
+
+if (Astro.locals.user) {
+  return Astro.redirect(
+    Astro.locals.user.role === 'SUPER_ADMIN'
+      ? '/super-admin/dashboard'
+      : '/admin-tim-kerja/events'
+  );
+}
+
+let error: string | null = null;
+let initialUsername = '';
+const info = Astro.url.searchParams.get('info');
+
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  const rawUsername = String(formData.get('username') ?? '').trim();
+  const rawPassword = String(formData.get('password') ?? '');
+  initialUsername = rawUsername;
+
+  if (!rawUsername || !rawPassword) {
+    error = 'Nama pengguna (username) dan kata sandi wajib diisi.';
+  } else {
+    const ipAddress = getClientIp(Astro.request, Astro.clientAddress);
+    const normalized = rawUsername.toLowerCase();
+
+    if (await isLoginRateLimited(normalized, ipAddress)) {
+      await logAudit({
+        action: 'RATE_LIMIT_LOGIN',
+        detail: `Percobaan login terkunci untuk user: ${rawUsername}`,
+        username: normalized,
+        ipAddress,
+      });
+      error = 'Terlalu banyak percobaan gagal. Silakan coba lagi dalam 15 menit.';
+    } else {
+      const user = await db.query.users.findFirst({
+        where: or(
+          sql`LOWER(${users.username}) = ${normalized}`,
+          sql`LOWER(${users.email}) = ${normalized}`
+        ),
+      });
+
+      const authenticated =
+        user !== undefined && (await verifyPassword(rawPassword, user.password));
+
+      if (authenticated && user) {
+        const sessionUser: App.SessionUser = {
+          id: user.id,
+          username: user.username,
+          name: user.name,
+          role: user.role as UserRole,
+          workUnit: user.workUnit,
+        };
+        const token = await sealSessionUser(sessionUser);
+        setSessionCookie(Astro.cookies, token);
+
+        await logAudit({
+          action: 'LOGIN',
+          detail: `Pengguna ${user.name} (${user.role}) berhasil login ke sistem.`,
+          username: user.username,
+          ipAddress,
+        });
+
+        return Astro.redirect(
+          sessionUser.role === 'SUPER_ADMIN'
+            ? '/super-admin/dashboard'
+            : '/admin-tim-kerja/events'
+        );
+      }
+
+      await logAudit({
+        action: 'FAILED_LOGIN',
+        detail: `Percobaan login gagal untuk username '${rawUsername}'`,
+        username: normalized,
+        ipAddress,
+      });
+      error = 'Kombinasi nama pengguna dan kata sandi tidak cocok.';
+    }
+  }
+}
+---
+
+<GuestLayout title="Masuk Sistem">
+  <LoginForm
+    client:load
+    initialUsername={initialUsername}
+    error={error}
+    info={info}
+    isDev={import.meta.env.DEV}
+  />
+</GuestLayout>

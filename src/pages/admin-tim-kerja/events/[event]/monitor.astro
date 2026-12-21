@@ -1,0 +1,124 @@
+---
+import { count, desc, eq } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import {
+  AttendeeMonitorManager,
+  type AttendeeRow,
+} from '@/components/AttendeeMonitorManager';
+import { db } from '@/db';
+import { attendees, evaluations, events, rooms } from '@/db/schema';
+import { resolveConfigFields } from '@/lib/config-fields';
+import type { EventStatus, IkmRating } from '@/lib/enums';
+import { getClientIp } from '@/lib/request';
+import { handleAttendeeMonitorAction } from '@/lib/services/attendees';
+import { minutesToTime } from '@/lib/time';
+
+const user = Astro.locals.user!;
+const isSuperAdmin = user.role === 'SUPER_ADMIN';
+const eventId = Astro.params.event ?? '';
+
+const found = await db
+  .select({ event: events, roomName: rooms.name })
+  .from(events)
+  .leftJoin(rooms, eq(events.roomId, rooms.id))
+  .where(eq(events.id, eventId))
+  .limit(1);
+
+const record = found[0];
+if (!record) return new Response('Not Found', { status: 404 });
+if (record.event.createdBy !== user.id && !isSuperAdmin) {
+  return new Response('Forbidden', { status: 403 });
+}
+
+const configFields = resolveConfigFields(record.event.configFields);
+const monitorBase = `/admin-tim-kerja/events/${encodeURIComponent(eventId)}/monitor`;
+
+if (Astro.request.method === 'POST') {
+  const outcome = await handleAttendeeMonitorAction({
+    eventId,
+    eventTitle: record.event.title,
+    configFields,
+    formData: await Astro.request.formData(),
+    actor: user,
+    ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+  });
+  if (outcome) {
+    return Astro.redirect(
+      `${monitorBase}?${outcome.type}=${encodeURIComponent(outcome.message)}`
+    );
+  }
+}
+
+const page = Math.max(1, Number(Astro.url.searchParams.get('page') ?? 1) || 1);
+const perPage = 25;
+
+const [{ total }] = await db
+  .select({ total: count() })
+  .from(attendees)
+  .where(eq(attendees.eventId, eventId));
+
+const totalPages = Math.max(1, Math.ceil(Number(total) / perPage));
+const rows = await db
+  .select({
+    attendee: attendees,
+    rating: evaluations.rating,
+    feedback: evaluations.feedback,
+  })
+  .from(attendees)
+  .leftJoin(evaluations, eq(evaluations.attendeeId, attendees.id))
+  .where(eq(attendees.eventId, eventId))
+  .orderBy(desc(attendees.createdAt))
+  .limit(perPage)
+  .offset((page - 1) * perPage);
+
+const mappedRows: AttendeeRow[] = rows.map((r) => ({
+  id: r.attendee.id,
+  fullName: r.attendee.fullName,
+  agency: r.attendee.agency,
+  isInternal: r.attendee.isInternal,
+  gender: r.attendee.gender,
+  nipOrId: r.attendee.nipOrId,
+  position: r.attendee.position,
+  phone: r.attendee.phone,
+  address: r.attendee.address,
+  bankName: r.attendee.bankName,
+  bankAccountNo: r.attendee.bankAccountNo,
+  bankAccountName: r.attendee.bankAccountName,
+  coordinates: r.attendee.coordinates,
+  swafotoData: r.attendee.swafotoData,
+  signatureData: r.attendee.signatureData,
+  createdAt: r.attendee.createdAt
+    ? new Date(r.attendee.createdAt).toLocaleString('id-ID', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Jakarta',
+      })
+    : '-',
+  evaluationRating: (r.rating as IkmRating | null) ?? null,
+  evaluationFeedback: r.feedback,
+}));
+---
+
+<AppLayout title={`Monitor Peserta — ${record.event.title}`}>
+  <AttendeeMonitorManager
+    client:load
+    event={{
+      id: record.event.id,
+      title: record.event.title,
+      roomName: record.roomName ?? '-',
+      eventDate: record.event.eventDate,
+      timeRange: `${minutesToTime(record.event.startMinutes)} - ${minutesToTime(record.event.endMinutes)} WIB`,
+      workUnit: record.event.workUnit,
+      status: record.event.status as EventStatus,
+      qrToken: record.event.qrToken,
+    }}
+    configFields={configFields}
+    attendees={mappedRows}
+    totalCount={Number(total)}
+    page={page}
+    totalPages={totalPages}
+  />
+</AppLayout>

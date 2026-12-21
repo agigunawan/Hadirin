@@ -1,0 +1,16 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title?: string;
+}
+
+const { title = 'Display Presensi' } = Astro.props;
+---
+
+<BaseLayout
+  title={`${title} — Hadir In BBKK Tanjung Priok`}
+  bodyClass="h-screen font-sans antialiased text-white bg-slate-950 overflow-hidden select-none"
+>
+  <slot />
+</BaseLayout>

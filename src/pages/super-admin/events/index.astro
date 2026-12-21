@@ -1,0 +1,85 @@
+---
+import { asc, count, desc, eq } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import {
+  SuperAdminEventsManager,
+  type SuperAdminEventRow,
+} from '@/components/SuperAdminEventsManager';
+import { db } from '@/db';
+import { attendees, events, rooms, signatories, users } from '@/db/schema';
+import type { EventStatus } from '@/lib/enums';
+import { getClientIp } from '@/lib/request';
+import { handleSuperAdminEventAction } from '@/lib/services/super-admin';
+import { minutesToTime } from '@/lib/time';
+
+const user = Astro.locals.user!;
+
+if (Astro.request.method === 'POST') {
+  const outcome = await handleSuperAdminEventAction({
+    formData: await Astro.request.formData(),
+    actor: user,
+    ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+  });
+  if (outcome) {
+    return Astro.redirect(
+      `/super-admin/events?${outcome.kind}=${encodeURIComponent(outcome.message)}`
+    );
+  }
+}
+
+const statusFilter = (Astro.url.searchParams.get('status') ?? '').trim();
+const rows = await db
+  .select({
+    event: events,
+    roomName: rooms.name,
+    creatorName: users.name,
+    attendeeCount: count(attendees.id),
+  })
+  .from(events)
+  .leftJoin(rooms, eq(events.roomId, rooms.id))
+  .leftJoin(users, eq(events.createdBy, users.id))
+  .leftJoin(attendees, eq(attendees.eventId, events.id))
+  .where(statusFilter ? eq(events.status, statusFilter) : undefined)
+  .groupBy(events.id, rooms.name, users.name)
+  .orderBy(desc(events.eventDate), asc(events.startMinutes));
+
+const mapped: SuperAdminEventRow[] = rows.map((r) => ({
+  id: r.event.id,
+  title: r.event.title,
+  roomName: r.roomName ?? '-',
+  eventDate: r.event.eventDate,
+  timeRange: `${minutesToTime(r.event.startMinutes)} - ${minutesToTime(r.event.endMinutes)} WIB`,
+  workUnit: r.event.workUnit,
+  creatorName: r.creatorName ?? '-',
+  status: r.event.status as EventStatus,
+  rejectionNote: r.event.rejectionNote,
+  qrToken: r.event.qrToken,
+  attendeeCount: Number(r.attendeeCount),
+  pimpinanName: r.event.pimpinanName,
+  pimpinanNip: r.event.pimpinanNip,
+  pimpinanPosition: r.event.pimpinanPosition,
+  pimpinanDateText: r.event.pimpinanDateText,
+  pimpinanSignature: r.event.pimpinanSignature,
+}));
+
+const allSignatories = await db
+  .select({
+    id: signatories.id,
+    name: signatories.name,
+    nip: signatories.nip,
+    position: signatories.position,
+    signatureData: signatories.signatureData,
+    isDefault: signatories.isDefault,
+  })
+  .from(signatories)
+  .orderBy(desc(signatories.isDefault), asc(signatories.name));
+---
+
+<AppLayout title="Verifikasi Kegiatan">
+  <SuperAdminEventsManager
+    client:load
+    events={mapped}
+    signatories={allSignatories}
+    statusFilter={statusFilter}
+  />
+</AppLayout>

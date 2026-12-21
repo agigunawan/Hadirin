@@ -1,0 +1,70 @@
+---
+import { asc, count, eq, like, sql } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { SuperAdminRoomsManager, type RoomRow } from '@/components/SuperAdminRoomsManager';
+import { db } from '@/db';
+import { events, rooms } from '@/db/schema';
+import { getClientIp } from '@/lib/request';
+import { handleRoomAction } from '@/lib/services/super-admin';
+import { getTodayDateString } from '@/lib/time';
+
+const user = Astro.locals.user!;
+
+if (Astro.request.method === 'POST') {
+  const outcome = await handleRoomAction({
+    formData: await Astro.request.formData(),
+    actor: user,
+    ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+  });
+  if (outcome) {
+    return Astro.redirect(
+      `/super-admin/rooms?${outcome.kind}=${encodeURIComponent(outcome.message)}`
+    );
+  }
+}
+
+const search = (Astro.url.searchParams.get('search') ?? '').trim();
+const today = getTodayDateString();
+
+const rows = await db
+  .select({
+    room: rooms,
+    eventsCount: count(events.id),
+    todayEventsCount: sql<number>`COALESCE(SUM(CASE WHEN ${events.eventDate} = ${today} THEN 1 ELSE 0 END), 0)`,
+  })
+  .from(rooms)
+  .leftJoin(events, eq(events.roomId, rooms.id))
+  .where(search ? like(rooms.name, `%${search}%`) : undefined)
+  .groupBy(rooms.id)
+  .orderBy(asc(rooms.name));
+
+const mapped: RoomRow[] = rows.map((r) => ({
+  id: r.room.id,
+  name: r.room.name,
+  capacity: r.room.capacity,
+  isActive: r.room.isActive,
+  eventsCount: Number(r.eventsCount),
+  todayEventsCount: Number(r.todayEventsCount),
+}));
+
+const [{ totalRooms, totalCapacity }] = await db
+  .select({
+    totalRooms: count(),
+    totalCapacity: sql<number>`COALESCE(SUM(${rooms.capacity}), 0)`,
+  })
+  .from(rooms);
+const [{ totalEvents }] = await db.select({ totalEvents: count() }).from(events);
+---
+
+<AppLayout title="Ruang Rapat">
+  <SuperAdminRoomsManager
+    client:load
+    rooms={mapped}
+    search={search}
+    stats={{
+      totalRooms: Number(totalRooms),
+      totalCapacity: Number(totalCapacity),
+      totalEvents: Number(totalEvents),
+    }}
+  />
+</AppLayout>

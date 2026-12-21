@@ -1,0 +1,176 @@
+---
+import { desc, eq } from 'drizzle-orm';
+import DisplayLayout from '@/layouts/DisplayLayout.astro';
+import { LiveCounter } from '@/components/LiveCounter';
+import { db } from '@/db';
+import { attendees, events, rooms } from '@/db/schema';
+import { EVENT_STATUS_LABELS, type EventStatus } from '@/lib/enums';
+import { generateQrSvg } from '@/lib/qr';
+import { minutesToTime } from '@/lib/time';
+
+const token = Astro.params.token;
+if (!token) {
+  return new Response('Not Found', { status: 404 });
+}
+
+const row = await db
+  .select({
+    event: events,
+    roomName: rooms.name,
+  })
+  .from(events)
+  .leftJoin(rooms, eq(events.roomId, rooms.id))
+  .where(eq(events.qrToken, token))
+  .limit(1);
+
+const found = row[0];
+if (!found) {
+  return new Response('Not Found', { status: 404 });
+}
+
+const { event, roomName } = found;
+const presensiUrl = new URL(`/presensi/${token}`, Astro.url.origin).toString();
+const qrSvg = generateQrSvg(presensiUrl);
+
+const initialAttendees =
+  event.status === 'APPROVED'
+    ? await db
+        .select({
+          id: attendees.id,
+          fullName: attendees.fullName,
+          agency: attendees.agency,
+          position: attendees.position,
+          createdAt: attendees.createdAt,
+        })
+        .from(attendees)
+        .where(eq(attendees.eventId, event.id))
+        .orderBy(desc(attendees.createdAt))
+    : [];
+
+const formattedDate = new Date(`${event.eventDate}T00:00:00`).toLocaleDateString('id-ID', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+const formattedTime = `${minutesToTime(event.startMinutes)} - ${minutesToTime(event.endMinutes)} WIB`;
+const statusLabel = EVENT_STATUS_LABELS[event.status as EventStatus] ?? event.status;
+---
+
+<DisplayLayout title={`Display — ${event.title}`}>
+  <div class="h-screen w-screen flex flex-col justify-between p-6 md:p-10 relative overflow-hidden bg-radial from-slate-900 via-slate-950 to-black">
+    <div class="absolute -top-40 -left-40 w-96 h-96 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
+    <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl pointer-events-none" />
+
+    <header class="flex items-center justify-between border-b border-white/10 pb-5 relative z-30">
+      <div class="flex items-center gap-4">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-emerald-300 text-slate-950 flex items-center justify-center font-black shadow-xl shadow-emerald-500/30">
+          <svg class="w-9 h-9 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-2xl md:text-3xl font-black tracking-tight text-white flex items-center gap-2">
+            Hadir <span class="text-emerald-400">In</span>
+            <span class="text-sm font-semibold text-emerald-400 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/30">
+              Display Mode
+            </span>
+          </h1>
+          <p class="text-sm text-slate-400 font-medium tracking-wide">
+            Balai Besar Kekarantinaan Kesehatan Tanjung Priok • Kemenkes RI
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-6">
+        {event.status === 'APPROVED' ? (
+          <LiveCounter
+            client:load
+            token={token}
+            eventTitle={event.title}
+            initialCount={initialAttendees.length}
+            initialAttendees={initialAttendees.map((a) => ({
+              ...a,
+              createdAt: a.createdAt ? a.createdAt.toISOString() : '',
+            }))}
+          />
+        ) : (
+          <div class="bg-white/10 backdrop-blur-md rounded-2xl px-5 py-3 border border-white/20 text-white">
+            <div class="text-[10px] uppercase tracking-widest text-slate-300 font-semibold">
+              Status Sesi
+            </div>
+            <div class="text-sm font-extrabold">{statusLabel}</div>
+          </div>
+        )}
+      </div>
+    </header>
+
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center my-auto relative z-10 py-4">
+      <div class="lg:col-span-7 space-y-6">
+        <div class="space-y-4">
+          {event.status === 'APPROVED' ? (
+            <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-sm font-bold tracking-wide uppercase">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+              Sesi Presensi Aktif
+            </div>
+          ) : (
+            <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-sm font-bold tracking-wide uppercase">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400" />
+              {statusLabel}
+            </div>
+          )}
+
+          <h2 class="text-3xl md:text-5xl font-black text-white leading-tight tracking-tight">
+            {event.title}
+          </h2>
+
+          <div class="flex flex-wrap gap-3 text-base text-slate-300 pt-1">
+            <div class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10">
+              <span>{roomName ?? '-'}</span>
+            </div>
+            <div class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10">
+              <span>{formattedDate}</span>
+            </div>
+            <div class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10">
+              <span>{formattedTime}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+            <div class="text-xs font-black text-emerald-400 uppercase mb-1">1. Pindai QR</div>
+            <div class="text-xs text-slate-300">Buka kamera HP atau scanner QR ke layar ini.</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+            <div class="text-xs font-black text-emerald-400 uppercase mb-1">2. Isi Identitas</div>
+            <div class="text-xs text-slate-300">Lengkapi biodata kedinasan & tanda tangan digital.</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+            <div class="text-xs font-black text-emerald-400 uppercase mb-1">3. Survei IKM</div>
+            <div class="text-xs text-slate-300">Berikan penilaian singkat kualitas layanan rapat.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 flex flex-col items-center justify-center">
+        <div class="bg-white p-6 rounded-3xl shadow-2xl border-4 border-emerald-400/40 max-w-sm w-full flex flex-col items-center">
+          <div class="w-full aspect-square [&>svg]:w-full [&>svg]:h-full" set:html={qrSvg} />
+          <div class="mt-4 text-center">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-700">
+              Pindai Untuk Presensi
+            </div>
+            <div class="text-[11px] font-mono text-slate-500 mt-1 break-all">
+              {presensiUrl}
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="border-t border-white/10 pt-4 flex items-center justify-between text-xs text-slate-400 relative z-10">
+      <span>Unit Penyelenggara: {event.workUnit}</span>
+      <span>Sistem Presensi Digital Hadir In • BBKK Tanjung Priok</span>
+    </footer>
+  </div>
+</DisplayLayout>
