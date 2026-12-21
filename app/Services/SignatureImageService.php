@@ -15,6 +15,33 @@ final class SignatureImageService
         'gif' => 'image/gif',
     ];
 
+    /**
+     * Return a PDF-safe signature data URI: trimmed PNG when GD is available,
+     * otherwise white-background JPEG so DomPDF can embed it without ext-gd.
+     */
+    public function toPdfDataUri(?string $signature): ?string
+    {
+        if ($this->hasGdPngSupport()) {
+            return $this->toTrimmedDataUri($signature);
+        }
+
+        $resolved = $this->resolveBinaryAndMime($signature);
+        if ($resolved === null) {
+            return null;
+        }
+
+        $jpeg = $this->convertToJpegViaImagick($resolved['binary']);
+        if ($jpeg !== null) {
+            return 'data:image/jpeg;base64,' . base64_encode($jpeg);
+        }
+
+        if ($this->isJpegBinary($resolved['binary'])) {
+            return 'data:image/jpeg;base64,' . base64_encode($resolved['binary']);
+        }
+
+        return null;
+    }
+
     public function toTrimmedDataUri(?string $signature): ?string
     {
         $resolved = $this->resolveBinaryAndMime($signature);
@@ -123,6 +150,67 @@ final class SignatureImageService
             return ['binary' => $binary, 'mime' => $mime];
         } catch (\Throwable) {
             return null;
+        }
+    }
+
+    private function hasGdPngSupport(): bool
+    {
+        return function_exists('imagecreatefrompng') && function_exists('imagepng');
+    }
+
+    private function isJpegBinary(string $binary): bool
+    {
+        return str_starts_with($binary, "\xFF\xD8\xFF");
+    }
+
+    private function convertToJpegViaImagick(string $binary): ?string
+    {
+        if (! extension_loaded('imagick') || ! class_exists(\Imagick::class)) {
+            return null;
+        }
+
+        $imagick = null;
+        $flattened = null;
+
+        try {
+            $imagick = new \Imagick();
+            $imagick->readImageBlob($binary);
+            $imagick->setIteratorIndex(0);
+
+            $width = $imagick->getImageWidth();
+            $height = $imagick->getImageHeight();
+            if ($width <= 1 || $height <= 1 || ($width * $height) > 2500000) {
+                return null;
+            }
+
+            $imagick->setImageBackgroundColor('white');
+            $flattened = $imagick->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
+
+            try {
+                $quantum = $flattened->getQuantumRange()['quantumRangeLong'] ?? 65535;
+                $flattened->trimImage($quantum * 0.05);
+                $flattened->setImagePage(0, 0, 0, 0);
+                if ($flattened->getImageWidth() > 1 && $flattened->getImageHeight() > 1) {
+                    $flattened->borderImage('white', 8, 8);
+                }
+            } catch (\Throwable) {
+                // Keep untrimmed canvas if image is blank or trim fails.
+            }
+
+            if ($flattened->getImageWidth() <= 0 || $flattened->getImageHeight() <= 0) {
+                return null;
+            }
+
+            $flattened->setImageFormat('jpeg');
+            $flattened->setImageCompressionQuality(85);
+            $blob = $flattened->getImageBlob();
+
+            return ($blob !== '' && $this->isJpegBinary($blob)) ? $blob : null;
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            $flattened?->clear();
+            $imagick?->clear();
         }
     }
 

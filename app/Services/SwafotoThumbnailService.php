@@ -9,6 +9,29 @@ final class SwafotoThumbnailService
     public const int DEFAULT_MAX_DIMENSION = 140;
     public const int DEFAULT_JPEG_QUALITY = 50;
 
+    /**
+     * Return a PDF-safe thumbnail data URI. When GD is unavailable, only JPEG
+     * binaries are returned so DomPDF does not crash on missing imagecreatefrompng().
+     */
+    public function toPdfDataUri(
+        ?string $dataUri,
+        int $maxDimension = self::DEFAULT_MAX_DIMENSION,
+        int $quality = self::DEFAULT_JPEG_QUALITY,
+    ): ?string {
+        $binary = $this->toJpegBinary($dataUri, $maxDimension, $quality);
+        if ($binary === null) {
+            return null;
+        }
+
+        if (! function_exists('imagecreatefrompng') && ! str_starts_with($binary, "\xFF\xD8\xFF")) {
+            return null;
+        }
+
+        $mime = $this->detectMime($binary);
+
+        return 'data:' . $mime . ';base64,' . base64_encode($binary);
+    }
+
     public function toDataUri(
         ?string $dataUri,
         int $maxDimension = self::DEFAULT_MAX_DIMENSION,
@@ -19,6 +42,13 @@ final class SwafotoThumbnailService
             return null;
         }
 
+        $mime = $this->detectMime($binary);
+
+        return 'data:' . $mime . ';base64,' . base64_encode($binary);
+    }
+
+    private function detectMime(string $binary): string
+    {
         $mime = 'image/jpeg';
         if (class_exists(\finfo::class)) {
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
@@ -28,7 +58,7 @@ final class SwafotoThumbnailService
             }
         }
 
-        return 'data:' . $mime . ';base64,' . base64_encode($binary);
+        return $mime;
     }
 
     public function toJpegBinary(
@@ -53,7 +83,7 @@ final class SwafotoThumbnailService
         }
 
         if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
-            return $decoded;
+            return $this->resizeToJpegViaImagick($decoded, $maxDimension, $quality) ?? $decoded;
         }
 
         $source = @imagecreatefromstring($decoded);
@@ -90,5 +120,45 @@ final class SwafotoThumbnailService
         }
 
         return $compressed;
+    }
+
+    private function resizeToJpegViaImagick(string $binary, int $maxDimension, int $quality): ?string
+    {
+        if (! extension_loaded('imagick') || ! class_exists(\Imagick::class)) {
+            return null;
+        }
+
+        $imagick = null;
+        $flattened = null;
+
+        try {
+            $imagick = new \Imagick();
+            $imagick->readImageBlob($binary);
+            $imagick->setIteratorIndex(0);
+
+            $srcWidth = $imagick->getImageWidth();
+            $srcHeight = $imagick->getImageHeight();
+            if ($srcWidth <= 0 || $srcHeight <= 0) {
+                return null;
+            }
+
+            $imagick->setImageBackgroundColor('white');
+            $flattened = $imagick->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
+
+            if (max($srcWidth, $srcHeight) > $maxDimension) {
+                $flattened->thumbnailImage($maxDimension, $maxDimension, true);
+            }
+
+            $flattened->setImageFormat('jpeg');
+            $flattened->setImageCompressionQuality(max(10, min(90, $quality)));
+            $blob = $flattened->getImageBlob();
+
+            return ($blob !== '' && str_starts_with($blob, "\xFF\xD8\xFF")) ? $blob : null;
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            $flattened?->clear();
+            $imagick?->clear();
+        }
     }
 }

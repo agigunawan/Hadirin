@@ -9,6 +9,7 @@ use App\Models\Signatory;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -25,46 +26,57 @@ final class PdfExportService
      */
     public function downloadSpjPdf(Event $event): Response
     {
-        $event->loadMissing('room');
+        try {
+            $event->loadMissing('room');
 
-        $attendees = $this->fetchAttendees($event);
-        $columns = $this->buildColumns($event, $attendees);
-        $columns = $this->assignColumnWidths($columns);
-        $pimpinan = $this->resolvePimpinanProfile($event);
+            $attendees = $this->fetchAttendees($event);
+            $columns = $this->buildColumns($event, $attendees);
+            $columns = $this->assignColumnWidths($columns);
+            $pimpinan = $this->resolvePimpinanProfile($event);
 
-        $rows = $attendees->map(function ($attendee, int $index) use ($columns): array {
-            $row = [];
-            foreach ($columns as $col) {
-                $row[$col['id']] = ($col['value'])($attendee, $index);
+            $rows = $attendees->map(function ($attendee, int $index) use ($columns): array {
+                $row = [];
+                foreach ($columns as $col) {
+                    $row[$col['id']] = ($col['value'])($attendee, $index);
+                }
+                return $row;
+            });
+
+            $fontDir = storage_path('fonts');
+            if (! is_dir($fontDir)) {
+                @mkdir($fontDir, 0777, true);
             }
-            return $row;
-        });
+            $writableFontDir = (is_dir($fontDir) && is_writable($fontDir)) ? $fontDir : sys_get_temp_dir();
 
-        $fontDir = storage_path('fonts');
-        if (! is_dir($fontDir)) {
-            @mkdir($fontDir, 0777, true);
+            $pdf = Pdf::loadView('exports.spj-pdf', [
+                'event' => $event,
+                'columns' => $columns,
+                'rows' => $rows,
+                'pimpinan' => $pimpinan,
+            ])
+                ->setPaper('a4', 'landscape')
+                ->setOption('font_dir', $writableFontDir)
+                ->setOption('font_cache', $writableFontDir)
+                ->setOption('temp_dir', sys_get_temp_dir())
+                // Disable remote fetches so DomPDF never deadlocks on local storage URLs.
+                ->setOption('enable_remote', false)
+                ->setOption('isHtml5ParserEnabled', true);
+
+            $sanitizedTitle = Str::slug($event->title) ?: 'agenda';
+            $dateStr = $event->event_date?->format('Y-m-d') ?? now()->format('Y-m-d');
+            $fileName = "SPJ_Hadirin_{$dateStr}_{$sanitizedTitle}.pdf";
+
+            return $pdf->download($fileName);
+        } catch (\Throwable $e) {
+            Log::error('PDF_EXPORT_FAILED', [
+                'event_id' => $event->id,
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+            throw $e;
         }
-        $writableFontDir = (is_dir($fontDir) && is_writable($fontDir)) ? $fontDir : sys_get_temp_dir();
-
-        $pdf = Pdf::loadView('exports.spj-pdf', [
-            'event' => $event,
-            'columns' => $columns,
-            'rows' => $rows,
-            'pimpinan' => $pimpinan,
-        ])
-            ->setPaper('a4', 'landscape')
-            ->setOption('font_dir', $writableFontDir)
-            ->setOption('font_cache', $writableFontDir)
-            ->setOption('temp_dir', sys_get_temp_dir())
-            // Disable remote fetches so DomPDF never deadlocks on local storage URLs.
-            ->setOption('enable_remote', false)
-            ->setOption('isHtml5ParserEnabled', true);
-
-        $sanitizedTitle = Str::slug($event->title) ?: 'agenda';
-        $dateStr = $event->event_date?->format('Y-m-d') ?? now()->format('Y-m-d');
-        $fileName = "SPJ_Hadirin_{$dateStr}_{$sanitizedTitle}.pdf";
-
-        return $pdf->download($fileName);
     }
 
     private function fetchAttendees(Event $event): Collection
@@ -189,7 +201,7 @@ final class PdfExportService
                 'id' => 'swafoto',
                 'heading' => 'SWAFOTO',
                 'weight' => 6.0,
-                'value' => fn ($attendee): ?string => $this->swafotoThumbnailService->toDataUri($attendee->swafoto_data),
+                'value' => fn ($attendee): ?string => $this->swafotoThumbnailService->toPdfDataUri($attendee->swafoto_data),
                 'include' => $hasAttendees ? $hasAnySwafoto : $event->isFieldActive('swafoto'),
             ],
             [
@@ -217,7 +229,7 @@ final class PdfExportService
                 'id' => 'signature',
                 'heading' => 'TANDA TANGAN',
                 'weight' => 7.5,
-                'value' => fn ($attendee): ?string => $this->signatureImageService->toTrimmedDataUri($attendee->signature_data),
+                'value' => fn ($attendee): ?string => $this->signatureImageService->toPdfDataUri($attendee->signature_data),
                 'include' => true,
             ],
             [
@@ -309,7 +321,7 @@ final class PdfExportService
             'nip' => $pimpinanNip,
             'position' => $pimpinanPosition ?: ('Ketua ' . $event->work_unit),
             'date_text' => $event->pimpinan_date_text ?: ('Jakarta, ' . $dateFallback),
-            'signature' => $this->signatureImageService->toTrimmedDataUri($pimpinanSignature),
+            'signature' => $this->signatureImageService->toPdfDataUri($pimpinanSignature),
         ];
     }
 }
