@@ -17,7 +17,7 @@ final class SignatureImageService
 
     /**
      * Return a PDF-safe signature data URI: trimmed PNG when GD is available,
-     * otherwise white-background JPEG so DomPDF can embed it without ext-gd.
+     * otherwise Imagick JPEG or pure-PHP vector SVG so DomPDF never needs ext-gd.
      */
     public function toPdfDataUri(?string $signature): ?string
     {
@@ -33,6 +33,13 @@ final class SignatureImageService
         $jpeg = $this->convertToJpegViaImagick($resolved['binary']);
         if ($jpeg !== null) {
             return 'data:image/jpeg;base64,' . base64_encode($jpeg);
+        }
+
+        if ($this->isPngBinary($resolved['binary'])) {
+            $svgDataUri = $this->convertPngToSvgDataUri($resolved['binary']);
+            if ($svgDataUri !== null) {
+                return $svgDataUri;
+            }
         }
 
         if ($this->isJpegBinary($resolved['binary'])) {
@@ -161,6 +168,393 @@ final class SignatureImageService
     private function isJpegBinary(string $binary): bool
     {
         return str_starts_with($binary, "\xFF\xD8\xFF");
+    }
+
+    private function isPngBinary(string $binary): bool
+    {
+        return str_starts_with($binary, "\x89PNG\r\n\x1a\n");
+    }
+
+    /**
+     * Decode a non-interlaced 8-bit PNG signature and vectorize its ink pixels
+     * into a compact transparent SVG so DomPDF renders it without GD or Imagick.
+     */
+    private function convertPngToSvgDataUri(string $binary): ?string
+    {
+        $png = $this->decodePng8Bit($binary);
+        if ($png === null) {
+            return null;
+        }
+
+        $width = $png['width'];
+        $height = $png['height'];
+        $colorType = $png['color_type'];
+        $rows = $png['rows'];
+        $palette = $png['palette'];
+        $transparency = $png['transparency'];
+
+        $step = max(1, (int) ceil(max($width, $height) / 260));
+        $gridW = (int) ceil($width / $step);
+        $gridH = (int) ceil($height / $step);
+        $inkGrid = [];
+
+        $minX = $gridW;
+        $minY = $gridH;
+        $maxX = -1;
+        $maxY = -1;
+        $sumR = 0;
+        $sumG = 0;
+        $sumB = 0;
+        $inkCount = 0;
+
+        $bpp = match ($colorType) {
+            0, 3 => 1,
+            2 => 3,
+            4 => 2,
+            6 => 4,
+            default => 0,
+        };
+        if ($bpp === 0) {
+            return null;
+        }
+
+        $transparentRow = str_repeat("\x00", $width * $bpp);
+
+        for ($y = 0; $y < $height; $y++) {
+            $row = $rows[$y];
+            if (($colorType === 4 || $colorType === 6) && $row === $transparentRow) {
+                continue;
+            }
+
+            $gy = intdiv($y, $step);
+
+            for ($x = 0; $x < $width; $x++) {
+                $offset = $x * $bpp;
+                if ($colorType === 6) {
+                    $alpha = ord($row[$offset + 3]);
+                    if ($alpha < 24) {
+                        continue;
+                    }
+                    $r = ord($row[$offset]);
+                    $g = ord($row[$offset + 1]);
+                    $b = ord($row[$offset + 2]);
+                } elseif ($colorType === 2) {
+                    $r = ord($row[$offset]);
+                    $g = ord($row[$offset + 1]);
+                    $b = ord($row[$offset + 2]);
+                    $alpha = 255;
+                } elseif ($colorType === 4) {
+                    $alpha = ord($row[$offset + 1]);
+                    if ($alpha < 24) {
+                        continue;
+                    }
+                    $v = ord($row[$offset]);
+                    $r = $v;
+                    $g = $v;
+                    $b = $v;
+                } elseif ($colorType === 0) {
+                    $v = ord($row[$offset]);
+                    $r = $v;
+                    $g = $v;
+                    $b = $v;
+                    $alpha = 255;
+                } else {
+                    $idx = ord($row[$offset]);
+                    $alpha = isset($transparency[$idx]) ? ord($transparency[$idx]) : 255;
+                    if ($alpha < 24 || ! isset($palette[$idx])) {
+                        continue;
+                    }
+                    [$r, $g, $b] = $palette[$idx];
+                }
+
+                if ($r > 235 && $g > 235 && $b > 235) {
+                    continue;
+                }
+
+                $gx = intdiv($x, $step);
+                if (! isset($inkGrid[$gy][$gx])) {
+                    $inkGrid[$gy][$gx] = true;
+                    if ($gx < $minX) {
+                        $minX = $gx;
+                    }
+                    if ($gx > $maxX) {
+                        $maxX = $gx;
+                    }
+                    if ($gy < $minY) {
+                        $minY = $gy;
+                    }
+                    if ($gy > $maxY) {
+                        $maxY = $gy;
+                    }
+                    $sumR += $r;
+                    $sumG += $g;
+                    $sumB += $b;
+                    $inkCount++;
+                }
+            }
+        }
+
+        if ($inkCount === 0 || $maxX < $minX || $maxY < $minY) {
+            return null;
+        }
+
+        $inkW = $maxX - $minX + 1;
+        $inkH = $maxY - $minY + 1;
+        $pad = max(2, (int) round(min($inkW, $inkH) * 0.06));
+        $viewW = $inkW + ($pad * 2);
+        $viewH = $inkH + ($pad * 2);
+
+        $avgR = min(200, (int) round($sumR / $inkCount));
+        $avgG = min(200, (int) round($sumG / $inkCount));
+        $avgB = min(200, (int) round($sumB / $inkCount));
+        $fillHex = sprintf('#%02x%02x%02x', $avgR, $avgG, $avgB);
+
+        // Run-length encode horizontal ink spans into closed SVG subpaths.
+        $pathParts = [];
+        ksort($inkGrid);
+        foreach ($inkGrid as $gy => $cols) {
+            ksort($cols);
+            $outY = $gy - $minY + $pad;
+            $runStart = null;
+            $prevX = null;
+
+            foreach ($cols as $gx => $_) {
+                $outX = $gx - $minX + $pad;
+                if ($runStart === null) {
+                    $runStart = $outX;
+                    $prevX = $outX;
+                } elseif ($outX === $prevX + 1) {
+                    $prevX = $outX;
+                } else {
+                    $x2 = $prevX + 1;
+                    $y2 = $outY + 1;
+                    $pathParts[] = "M{$runStart} {$outY}L{$x2} {$outY}L{$x2} {$y2}L{$runStart} {$y2}Z";
+                    $runStart = $outX;
+                    $prevX = $outX;
+                }
+            }
+
+            if ($runStart !== null && $prevX !== null) {
+                $x2 = $prevX + 1;
+                $y2 = $outY + 1;
+                $pathParts[] = "M{$runStart} {$outY}L{$x2} {$outY}L{$x2} {$y2}L{$runStart} {$y2}Z";
+            }
+        }
+
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' . $viewW . '" height="' . $viewH
+            . '" viewBox="0 0 ' . $viewW . ' ' . $viewH . '">'
+            . '<path fill="' . $fillHex . '" d="' . implode('', $pathParts) . '"/></svg>';
+
+        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+    }
+
+    /**
+     * @return array{width: int, height: int, color_type: int, rows: array<int, string>, palette: array<int, array{int, int, int}>, transparency: string}|null
+     */
+    private function decodePng8Bit(string $binary): ?array
+    {
+        if (! $this->isPngBinary($binary) || ! function_exists('gzuncompress')) {
+            return null;
+        }
+
+        $len = strlen($binary);
+        $offset = 8;
+        $width = 0;
+        $height = 0;
+        $bitDepth = 0;
+        $colorType = -1;
+        $compression = -1;
+        $filterMethod = -1;
+        $interlace = -1;
+        $idat = '';
+        $palette = [];
+        $transparency = '';
+
+        while ($offset + 8 <= $len) {
+            $chunkHeader = unpack('Nlength/a4type', substr($binary, $offset, 8));
+            if ($chunkHeader === false) {
+                return null;
+            }
+            $chunkLength = (int) $chunkHeader['length'];
+            $chunkType = $chunkHeader['type'];
+            $dataOffset = $offset + 8;
+
+            if ($chunkLength < 0 || $dataOffset + $chunkLength + 4 > $len) {
+                return null;
+            }
+
+            $chunkData = substr($binary, $dataOffset, $chunkLength);
+            $offset = $dataOffset + $chunkLength + 4;
+
+            if ($chunkType === 'IHDR') {
+                if ($chunkLength < 13) {
+                    return null;
+                }
+                $ihdr = unpack('Nwidth/Nheight/CbitDepth/CcolorType/Ccompression/Cfilter/Cinterlace', $chunkData);
+                if ($ihdr === false) {
+                    return null;
+                }
+                $width = (int) $ihdr['width'];
+                $height = (int) $ihdr['height'];
+                $bitDepth = (int) $ihdr['bitDepth'];
+                $colorType = (int) $ihdr['colorType'];
+                $compression = (int) $ihdr['compression'];
+                $filterMethod = (int) $ihdr['filter'];
+                $interlace = (int) $ihdr['interlace'];
+            } elseif ($chunkType === 'PLTE') {
+                $paletteLen = strlen($chunkData);
+                for ($i = 0; $i + 2 < $paletteLen; $i += 3) {
+                    $palette[] = [ord($chunkData[$i]), ord($chunkData[$i + 1]), ord($chunkData[$i + 2])];
+                }
+            } elseif ($chunkType === 'tRNS') {
+                $transparency = $chunkData;
+            } elseif ($chunkType === 'IDAT') {
+                $idat .= $chunkData;
+            } elseif ($chunkType === 'IEND') {
+                break;
+            }
+        }
+
+        $isSupportedDepth = $bitDepth === 8
+            || (($colorType === 0 || $colorType === 3) && in_array($bitDepth, [1, 2, 4], true));
+
+        if (
+            $width <= 1
+            || $height <= 1
+            || ($width * $height) > 2500000
+            || ! $isSupportedDepth
+            || $compression !== 0
+            || $filterMethod !== 0
+            || $interlace !== 0
+            || $idat === ''
+        ) {
+            return null;
+        }
+
+        $bpp = match ($colorType) {
+            0, 3 => 1,
+            2 => 3,
+            4 => 2,
+            6 => 4,
+            default => 0,
+        };
+        if ($bpp === 0) {
+            return null;
+        }
+
+        $raw = @gzuncompress($idat);
+        if (! is_string($raw)) {
+            return null;
+        }
+
+        $rowBytes = $bitDepth === 8 ? ($width * $bpp) : (int) ceil(($width * $bitDepth) / 8);
+        $stride = $rowBytes + 1;
+        if (strlen($raw) < $stride * $height) {
+            return null;
+        }
+
+        $rows = [];
+        $prevRow = str_repeat("\x00", $rowBytes);
+
+        for ($y = 0; $y < $height; $y++) {
+            $rowStart = $y * $stride;
+            $filterType = ord($raw[$rowStart]);
+            $filtered = substr($raw, $rowStart + 1, $rowBytes);
+            $decoded = $this->unfilterPngScanline($filterType, $filtered, $prevRow, $bpp);
+            if ($decoded === null) {
+                return null;
+            }
+            $rows[] = $bitDepth === 8
+                ? $decoded
+                : $this->expandSubByteRow($decoded, $width, $bitDepth, $colorType);
+            $prevRow = $decoded;
+        }
+
+        return [
+            'width' => $width,
+            'height' => $height,
+            'color_type' => $colorType,
+            'rows' => $rows,
+            'palette' => $palette,
+            'transparency' => $transparency,
+        ];
+    }
+
+    private function expandSubByteRow(string $row, int $width, int $bitDepth, int $colorType): string
+    {
+        $mask = (1 << $bitDepth) - 1;
+        $pixelsPerByte = intdiv(8, $bitDepth);
+        $scale = $colorType === 0 ? intdiv(255, $mask) : 1;
+        $expanded = str_repeat("\x00", $width);
+
+        for ($x = 0; $x < $width; $x++) {
+            $byteIndex = intdiv($x, $pixelsPerByte);
+            $shift = 8 - $bitDepth - (($x % $pixelsPerByte) * $bitDepth);
+            $value = (ord($row[$byteIndex]) >> $shift) & $mask;
+            $expanded[$x] = chr($value * $scale);
+        }
+
+        return $expanded;
+    }
+
+    private function unfilterPngScanline(int $filterType, string $row, string $prevRow, int $bpp): ?string
+    {
+        if ($filterType === 0) {
+            return $row;
+        }
+
+        $len = strlen($row);
+        $out = str_repeat("\x00", $len);
+
+        if ($filterType === 1) {
+            for ($i = 0; $i < $len; $i++) {
+                $left = $i >= $bpp ? ord($out[$i - $bpp]) : 0;
+                $out[$i] = chr((ord($row[$i]) + $left) & 0xFF);
+            }
+            return $out;
+        }
+
+        if ($filterType === 2) {
+            for ($i = 0; $i < $len; $i++) {
+                $out[$i] = chr((ord($row[$i]) + ord($prevRow[$i])) & 0xFF);
+            }
+            return $out;
+        }
+
+        if ($filterType === 3) {
+            for ($i = 0; $i < $len; $i++) {
+                $left = $i >= $bpp ? ord($out[$i - $bpp]) : 0;
+                $up = ord($prevRow[$i]);
+                $out[$i] = chr((ord($row[$i]) + (($left + $up) >> 1)) & 0xFF);
+            }
+            return $out;
+        }
+
+        if ($filterType === 4) {
+            for ($i = 0; $i < $len; $i++) {
+                $left = $i >= $bpp ? ord($out[$i - $bpp]) : 0;
+                $up = ord($prevRow[$i]);
+                $upLeft = $i >= $bpp ? ord($prevRow[$i - $bpp]) : 0;
+                $out[$i] = chr((ord($row[$i]) + $this->paethPredictor($left, $up, $upLeft)) & 0xFF);
+            }
+            return $out;
+        }
+
+        return null;
+    }
+
+    private function paethPredictor(int $a, int $b, int $c): int
+    {
+        $p = $a + $b - $c;
+        $pa = abs($p - $a);
+        $pb = abs($p - $b);
+        $pc = abs($p - $c);
+
+        if ($pa <= $pb && $pa <= $pc) {
+            return $a;
+        }
+
+        return $pb <= $pc ? $b : $c;
     }
 
     private function convertToJpegViaImagick(string $binary): ?string
