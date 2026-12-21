@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\AppConfig;
 use App\Models\WorkLocation;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 final class GeofenceService
 {
@@ -109,6 +110,18 @@ final class GeofenceService
      */
     public function verifyLocation(float $userLat, float $userLng): array
     {
+        if (! Schema::hasTable('work_locations')) {
+            return [
+                'is_in_range' => true,
+                'is_valid' => true,
+                'nearest_location' => null,
+                'nearest_distance' => 0.0,
+                'allowed_radius' => 0,
+                'matched_location' => null,
+                'message' => 'Tabel lokasi kerja belum tersedia di database.',
+            ];
+        }
+
         $locations = WorkLocation::active()->get();
 
         if ($locations->isEmpty()) {

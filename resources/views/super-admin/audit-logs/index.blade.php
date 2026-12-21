@@ -55,7 +55,7 @@
                     @forelse($logs as $log)
                         <tr class="hover:bg-slate-50/80 transition-colors">
                             <td class="py-3.5 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                                {{ $log->timestamp->format('d/m/Y H:i:s') }}
+                                {{ $log->timestamp?->format('d/m/Y H:i:s') ?? '-' }}
                             </td>
                             <td class="py-3.5 px-4 font-bold text-slate-900">
                                 {{ $log->username }}

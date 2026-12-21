@@ -17,6 +17,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 final class PresensiController extends Controller
@@ -37,7 +38,9 @@ final class PresensiController extends Controller
 
         $geoConfig = $this->geofenceService->getConfig();
         $isGeofenceEnforced = (bool) ($geoConfig['is_enabled'] ?? false) && (bool) ($geoConfig['enforce_restriction'] ?? false);
-        $officeLocation = $isGeofenceEnforced ? null : WorkLocation::active()->where('type', 'KANTOR_INDUK')->first();
+        $officeLocation = ($isGeofenceEnforced || ! Schema::hasTable('work_locations'))
+            ? null
+            : WorkLocation::active()->where('type', 'KANTOR_INDUK')->first();
 
         return view('presensi.form', [
             'event' => $event,

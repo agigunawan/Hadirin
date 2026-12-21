@@ -11,6 +11,7 @@ use App\Services\GeofenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 final class AppConfigController extends Controller
@@ -22,10 +23,12 @@ final class AppConfigController extends Controller
 
     public function index(Request $request): View
     {
-        $locations = WorkLocation::orderBy('is_active', 'desc')
-            ->orderByRaw("CASE WHEN type = 'KANTOR_INDUK' THEN 1 WHEN type = 'WILKER' THEN 2 ELSE 3 END")
-            ->orderBy('name', 'asc')
-            ->get();
+        $locations = Schema::hasTable('work_locations')
+            ? WorkLocation::orderBy('is_active', 'desc')
+                ->orderByRaw("CASE WHEN type = 'KANTOR_INDUK' THEN 1 WHEN type = 'WILKER' THEN 2 ELSE 3 END")
+                ->orderBy('name', 'asc')
+                ->get()
+            : collect();
 
         $geofenceConfig = $this->geofenceService->getConfig();
 

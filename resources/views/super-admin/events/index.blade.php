@@ -138,13 +138,13 @@
                             </td>
 
                             <td class="py-4 px-4">
-                                <div class="font-semibold text-slate-800">{{ $event->room->name }}</div>
+                                <div class="font-semibold text-slate-800">{{ $event->room?->name ?? '-' }}</div>
                                 <div class="text-[11px] text-slate-500 font-mono mt-0.5">{{ $event->formatted_time }}</div>
                             </td>
 
                             <td class="py-4 px-4">
                                 <div class="font-medium text-slate-800">{{ $event->work_unit }}</div>
-                                <div class="text-[11px] text-slate-400">Oleh: {{ $event->creator->name }}</div>
+                                <div class="text-[11px] text-slate-400">Oleh: {{ $event->creator?->name ?? '-' }}</div>
                             </td>
 
                             <td class="py-4 px-4"

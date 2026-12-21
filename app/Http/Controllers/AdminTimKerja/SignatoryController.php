@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 final class SignatoryController extends Controller
@@ -24,11 +25,13 @@ final class SignatoryController extends Controller
     {
         $user = $request->user();
 
-        $signatories = Signatory::with('user')
-            ->forUser($user)
-            ->orderByDesc('is_default')
-            ->orderBy('name')
-            ->get();
+        $signatories = Schema::hasTable('signatories')
+            ? Signatory::with('user')
+                ->forUser($user)
+                ->orderByDesc('is_default')
+                ->orderBy('name')
+                ->get()
+            : collect();
 
         return view('admin-tim-kerja.signatories.index', [
             'signatories' => $signatories,

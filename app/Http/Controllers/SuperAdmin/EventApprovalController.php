@@ -14,6 +14,7 @@ use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 final class EventApprovalController extends Controller
@@ -30,9 +31,11 @@ final class EventApprovalController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $signatories = Signatory::orderByDesc('is_default')
-            ->orderBy('name')
-            ->get(['id', 'user_id', 'name', 'nip', 'position', 'signature_data', 'is_default']);
+        $signatories = Schema::hasTable('signatories')
+            ? Signatory::orderByDesc('is_default')
+                ->orderBy('name')
+                ->get(['id', 'user_id', 'name', 'nip', 'position', 'signature_data', 'is_default'])
+            : collect();
 
         return view('super-admin.events.index', [
             'events' => $events,
