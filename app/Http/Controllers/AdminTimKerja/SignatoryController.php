@@ -211,21 +211,33 @@ final class SignatoryController extends Controller
             return null;
         }
 
-        $mime = $file->getMimeType() === 'image/png' ? 'image/png' : 'image/jpeg';
+        $mime = match (true) {
+            str_starts_with($binary, "\x89PNG\r\n\x1a\n") => 'image/png',
+            str_starts_with($binary, "\xFF\xD8\xFF") => 'image/jpeg',
+            $file->getMimeType() === 'image/png' => 'image/png',
+            $file->getMimeType() === 'image/jpeg' => 'image/jpeg',
+            default => null,
+        };
 
-        if ($binary === false || $binary === '' || ! function_exists('imagecreatefromstring')) {
+        if ($mime === null) {
             return null;
+        }
+
+        // Preserve the original uploaded image when GD is unavailable (e.g. serverless runtimes).
+        if (! function_exists('imagecreatefromstring')) {
+            $resized = $this->resizeSignatureViaImagick($binary, $mime, 600);
+            return 'data:' . $mime . ';base64,' . base64_encode($resized ?? $binary);
         }
 
         $source = @imagecreatefromstring($binary);
         if ($source === false) {
-            return null;
+            return 'data:' . $mime . ';base64,' . base64_encode($binary);
         }
 
         $srcWidth = imagesx($source);
         $srcHeight = imagesy($source);
         if ($srcWidth <= 0 || $srcHeight <= 0) {
-            return null;
+            return 'data:' . $mime . ';base64,' . base64_encode($binary);
         }
 
         $maxWidth = 600;
@@ -235,7 +247,7 @@ final class SignatoryController extends Controller
 
         $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
         if ($canvas === false) {
-            return null;
+            return 'data:' . $mime . ';base64,' . base64_encode($binary);
         }
 
         if ($mime === 'image/png') {
@@ -257,9 +269,43 @@ final class SignatoryController extends Controller
         $encoded = ob_get_clean();
 
         if (! $ok || ! is_string($encoded) || $encoded === '') {
-            return null;
+            return 'data:' . $mime . ';base64,' . base64_encode($binary);
         }
 
         return 'data:' . $mime . ';base64,' . base64_encode($encoded);
+    }
+
+    private function resizeSignatureViaImagick(string $binary, string $mime, int $maxWidth): ?string
+    {
+        if (! extension_loaded('imagick') || ! class_exists(\Imagick::class)) {
+            return null;
+        }
+
+        $imagick = null;
+
+        try {
+            $imagick = new \Imagick();
+            $imagick->readImageBlob($binary);
+            $imagick->setIteratorIndex(0);
+
+            if ($imagick->getImageWidth() > $maxWidth) {
+                $imagick->thumbnailImage($maxWidth, 0);
+            }
+
+            if ($mime === 'image/png') {
+                $imagick->setImageFormat('png');
+            } else {
+                $imagick->setImageFormat('jpeg');
+                $imagick->setImageCompressionQuality(85);
+            }
+
+            $blob = $imagick->getImageBlob();
+
+            return $blob !== '' ? $blob : null;
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            $imagick?->clear();
+        }
     }
 }
