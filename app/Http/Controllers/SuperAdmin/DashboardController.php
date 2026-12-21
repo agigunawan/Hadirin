@@ -23,14 +23,24 @@ final class DashboardController extends Controller
         $approvedEventsCount = Event::where('status', EventStatus::APPROVED)->count();
         $totalAttendees = Attendee::count();
 
-        // Rata-rata Kepuasan IKM
-        $evaluations = Evaluation::all();
-        $totalEvaluations = $evaluations->count();
-        $ikmPercentage = 0;
-        if ($totalEvaluations > 0) {
-            $totalScore = $evaluations->sum(fn ($e) => $e->rating->numericScore());
-            $ikmPercentage = round(($totalScore / ($totalEvaluations * 4)) * 100, 1);
-        }
+        // Rata-rata Kepuasan IKM via SQL aggregate
+        $ikmStats = Evaluation::query()
+            ->selectRaw("
+                COUNT(*) AS total_count,
+                COALESCE(SUM(CASE rating
+                    WHEN 'SANGAT_BAIK' THEN 4
+                    WHEN 'BAIK' THEN 3
+                    WHEN 'CUKUP' THEN 2
+                    WHEN 'KURANG' THEN 1
+                    ELSE 0
+                END), 0) AS total_score
+            ")
+            ->first();
+        $totalEvaluations = (int) ($ikmStats->total_count ?? 0);
+        $totalScore = (int) ($ikmStats->total_score ?? 0);
+        $ikmPercentage = $totalEvaluations > 0
+            ? round(($totalScore / ($totalEvaluations * 4)) * 100, 1)
+            : 0;
 
         // Agenda Terkini Hari Ini & Mendatang
         $recentEvents = Event::with('room', 'creator')
@@ -57,6 +67,7 @@ final class DashboardController extends Controller
                 'id' => (string) $room->id,
                 'name' => $room->name,
                 'capacity' => $room->capacity ?? '-',
+                'is_active' => (bool) $room->is_active,
                 'events_count' => $room->events_count,
                 'events' => $room->events->map(function ($event) {
                     return [

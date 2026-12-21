@@ -29,7 +29,7 @@ final class SampleEventSeeder extends Seeder
                     'end_minutes' => 720,    // 12:00
                     'work_unit' => 'Tim Kerja Kekarantinaan & Surveilans Epidemiologi',
                     'status' => EventStatus::APPROVED,
-                    'qr_token' => 'bbkk-priok-demo-2026',
+                    'qr_token' => '0b4e3f6e-91c2-4a8d-b5f1-2026bbcc0001',
                     'created_by' => $creator->id,
                 ]
             );

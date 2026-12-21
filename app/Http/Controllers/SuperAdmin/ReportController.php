@@ -22,21 +22,25 @@ final class ReportController extends Controller
 
     public function exportSpj(Event $event): BinaryFileResponse
     {
+        $response = $this->excelExportService->downloadSpjExcel($event);
+
         $this->auditLogService->log(
             action: 'EXPORT_SPJ_EXCEL',
             detail: "Mengunduh rekapitulasi daftar hadir SPJ untuk kegiatan '{$event->title}'"
         );
 
-        return $this->excelExportService->downloadSpjExcel($event);
+        return $response;
     }
 
     public function exportPdf(Event $event): Response
     {
+        $response = $this->pdfExportService->downloadSpjPdf($event);
+
         $this->auditLogService->log(
             action: 'EXPORT_SPJ_PDF',
             detail: "Mengunduh rekapitulasi daftar hadir SPJ format PDF untuk kegiatan '{$event->title}'"
         );
 
-        return $this->pdfExportService->downloadSpjPdf($event);
+        return $response;
     }
 }

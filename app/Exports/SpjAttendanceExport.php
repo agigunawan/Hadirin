@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Exports;
 
 use App\Models\Event;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomStartCell;
@@ -24,9 +26,15 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
      */
     private ?array $activeColumns = null;
 
+    private ?Collection $cachedAttendees = null;
+
+    private bool $hasSwafotoColumn = false;
+
     public function __construct(
         private readonly Event $event
-    ) {}
+    ) {
+        $this->hasSwafotoColumn = Schema::hasColumn('attendees', 'swafoto_data');
+    }
 
     public function startCell(): string
     {
@@ -36,6 +44,48 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
     public function title(): string
     {
         return 'Daftar Hadir';
+    }
+
+    private function getAttendees(): Collection
+    {
+        if ($this->cachedAttendees === null) {
+            $this->cachedAttendees = $this->event->attendees()
+                ->orderBy('created_at', 'asc')
+                ->get();
+        }
+
+        return $this->cachedAttendees;
+    }
+
+    private function sanitizeFormula(mixed $value): string
+    {
+        $str = (string) ($value ?? '-');
+        if ($str === '') {
+            return '-';
+        }
+
+        // Neutralize leading spreadsheet formula characters.
+        if (in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $str;
+        }
+
+        return $str;
+    }
+
+    private function createTempImageFile(string $binary, string $extension): ?string
+    {
+        $tempPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'hadirin_' . uniqid('', true) . '.' . $extension;
+        if (file_put_contents($tempPath, $binary) === false) {
+            return null;
+        }
+
+        register_shutdown_function(static function () use ($tempPath): void {
+            if (is_file($tempPath)) {
+                @unlink($tempPath);
+            }
+        });
+
+        return $tempPath;
     }
 
     /**
@@ -50,7 +100,7 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             return $this->activeColumns;
         }
 
-        $attendees = $this->event->attendees()->orderBy('created_at', 'asc')->get();
+        $attendees = $this->getAttendees();
         $hasAttendees = $attendees->isNotEmpty();
 
         $hasAnyValue = function (string $key) use ($attendees): bool {
@@ -79,13 +129,13 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             [
                 'id' => 'full_name',
                 'heading' => 'NAMA LENGKAP & GELAR',
-                'value' => fn ($attendee) => $attendee->full_name ?? '-',
+                'value' => fn ($attendee) => $this->sanitizeFormula($attendee->full_name ?? '-'),
                 'include' => $hasAttendees ? $hasAnyValue('full_name') : $this->event->isFieldActive('full_name'),
             ],
             [
                 'id' => 'agency',
                 'heading' => 'INSTANSI / BAGIAN',
-                'value' => fn ($attendee) => $attendee->agency ?? '-',
+                'value' => fn ($attendee) => $this->sanitizeFormula($attendee->agency ?? '-'),
                 'include' => $hasAttendees ? $hasAnyValue('agency') : $this->event->isFieldActive('agency'),
             ],
             [
@@ -97,7 +147,7 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             [
                 'id' => 'position',
                 'heading' => 'JABATAN KEDINASAN',
-                'value' => fn ($attendee) => $attendee->position ?? '-',
+                'value' => fn ($attendee) => $this->sanitizeFormula($attendee->position ?? '-'),
                 'include' => $hasAttendees ? $hasAnyValue('position') : $this->event->isFieldActive('position'),
             ],
             [
@@ -115,19 +165,27 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             [
                 'id' => 'address',
                 'heading' => 'ALAMAT ASAL',
-                'value' => fn ($attendee) => $attendee->address ?? '-',
+                'value' => fn ($attendee) => $this->sanitizeFormula($attendee->address ?? '-'),
                 'include' => $hasAttendees ? $hasAnyValue('address') : $this->event->isFieldActive('address'),
             ],
             [
                 'id' => 'coordinates',
                 'heading' => 'KOORDINAT LOKASI GPS',
-                'value' => fn ($attendee) => $attendee->coordinates ?? '-',
+                'value' => fn ($attendee) => $this->sanitizeFormula($attendee->coordinates ?? '-'),
                 'include' => $hasAttendees ? $hasAnyValue('coordinates') : $this->event->isFieldActive('coordinates'),
+            ],
+            [
+                'id' => 'swafoto',
+                'heading' => 'SWAFOTO',
+                'value' => fn ($attendee) => '',
+                'include' => $this->hasSwafotoColumn
+                    ? ($hasAttendees ? $hasAnyValue('swafoto_data') : $this->event->isFieldActive('swafoto'))
+                    : false,
             ],
             [
                 'id' => 'bank_name',
                 'heading' => 'BANK',
-                'value' => fn ($attendee) => $attendee->bank_name ?? '-',
+                'value' => fn ($attendee) => $this->sanitizeFormula($attendee->bank_name ?? '-'),
                 'include' => $hasAttendees ? $hasAnyValue('bank_name') : $this->event->isFieldActive('transport'),
             ],
             [
@@ -139,7 +197,7 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             [
                 'id' => 'bank_account_name',
                 'heading' => 'ATAS NAMA REKENING',
-                'value' => fn ($attendee) => $attendee->bank_account_name ?? '-',
+                'value' => fn ($attendee) => $this->sanitizeFormula($attendee->bank_account_name ?? '-'),
                 'include' => $hasAttendees ? $hasAnyValue('bank_account_name') : $this->event->isFieldActive('transport'),
             ],
             [
@@ -170,9 +228,7 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
     {
         $columns = $this->getActiveColumns();
 
-        return $this->event->attendees()
-            ->orderBy('created_at', 'asc')
-            ->get()
+        return $this->getAttendees()
             ->map(function ($attendee, $index) use ($columns) {
                 $row = [];
                 foreach ($columns as $col) {
@@ -187,12 +243,13 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
         $columns = $this->getActiveColumns();
         $colCount = max(count($columns), 1);
         $lastColumn = Coordinate::stringFromColumnIndex($colCount);
+        $dateFallback = $this->event->event_date?->translatedFormat('d F Y') ?? now()->translatedFormat('d F Y');
 
         // Header Judul Kedinasan
         $sheet->setCellValue('A1', 'BALAI BESAR KEKARANTINAAN KESEHATAN TANJUNG PRIOK');
         $sheet->setCellValue('A2', 'REKAPITULASI DAFTAR HADIR PERTEMUAN');
-        $sheet->setCellValue('A3', 'Kegiatan: ' . $this->event->title);
-        $sheet->setCellValue('A4', 'Tanggal: ' . $this->event->event_date->translatedFormat('d F Y') . ' | Waktu: ' . $this->event->formatted_time . ' | Ruang: ' . ($this->event->room->name ?? '-'));
+        $sheet->setCellValue('A3', $this->sanitizeFormula('Kegiatan: ' . $this->event->title));
+        $sheet->setCellValue('A4', 'Tanggal: ' . $dateFallback . ' | Waktu: ' . $this->event->formatted_time . ' | Ruang: ' . ($this->event->room?->name ?? '-'));
 
         if ($colCount > 1) {
             $sheet->mergeCells("A1:{$lastColumn}1");
@@ -236,55 +293,103 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             ],
         ]);
 
-        // Sisipkan Gambar Tanda Tangan Setiap Peserta
+        // Sisipkan Gambar Tanda Tangan & Swafoto Terkompresi Setiap Peserta
         $sigColIndex = null;
+        $swafotoColIndex = null;
         foreach ($columns as $idx => $col) {
             if ($col['id'] === 'signature') {
                 $sigColIndex = $idx + 1;
-                break;
+            } elseif ($col['id'] === 'swafoto') {
+                $swafotoColIndex = $idx + 1;
             }
         }
 
-        if ($sigColIndex !== null) {
-            $sigColLetter = Coordinate::stringFromColumnIndex($sigColIndex);
-            $sheet->getColumnDimension($sigColLetter)->setWidth(20);
+        if ($sigColIndex !== null || $swafotoColIndex !== null) {
+            $attendees = $this->getAttendees();
 
-            $attendees = $this->event->attendees()->orderBy('created_at', 'asc')->get();
             foreach ($attendees as $idx => $attendee) {
                 $rowNumber = 7 + $idx;
                 $sheet->getRowDimension($rowNumber)->setRowHeight(42);
+            }
 
-                if ($attendee->signature_data && str_starts_with($attendee->signature_data, 'data:image')) {
+            if ($sigColIndex !== null) {
+                $sigColLetter = Coordinate::stringFromColumnIndex($sigColIndex);
+                $sheet->getColumnDimension($sigColLetter)->setWidth(20);
+                $signatureService = app(\App\Services\SignatureImageService::class);
+
+                foreach ($attendees as $idx => $attendee) {
+                    $rowNumber = 7 + $idx;
+                    $imageBinary = $signatureService->toTrimmedPngBinary($attendee->signature_data);
+                    if ($imageBinary === null) {
+                        continue;
+                    }
+
+                    $tempPath = $this->createTempImageFile($imageBinary, 'png');
+                    if ($tempPath === null) {
+                        continue;
+                    }
+
                     try {
-                        $parts = explode(',', $attendee->signature_data);
-                        $base64 = count($parts) > 1 ? $parts[1] : $parts[0];
-                        $imageBinary = base64_decode($base64);
-
-                        if ($imageBinary !== false) {
-                            $tempPath = tempnam(sys_get_temp_dir(), 'hadirin_att_sig_') . '.png';
-                            file_put_contents($tempPath, $imageBinary);
-
-                            $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing();
-                            $drawing->setName('TTD ' . $attendee->full_name);
-                            $drawing->setDescription('Tanda Tangan ' . $attendee->full_name);
-                            $drawing->setPath($tempPath);
-                            $drawing->setHeight(36);
-                            $drawing->setCoordinates($sigColLetter . $rowNumber);
-                            $drawing->setOffsetX(20);
-                            $drawing->setOffsetY(4);
-                            $drawing->setWorksheet($sheet);
-                        }
+                        $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing();
+                        $drawing->setName('TTD ' . ($attendee->full_name ?? 'Peserta'));
+                        $drawing->setDescription('Tanda Tangan ' . ($attendee->full_name ?? 'Peserta'));
+                        $drawing->setPath($tempPath);
+                        $drawing->setHeight(32);
+                        $drawing->setCoordinates($sigColLetter . $rowNumber);
+                        $drawing->setOffsetX(24);
+                        $drawing->setOffsetY(6);
+                        $drawing->setWorksheet($sheet);
                     } catch (\Throwable) {
                         // Fail silently if attendee signature cannot be parsed
                     }
                 }
+
+                if ($highestRow >= 7) {
+                    $sheet->getStyle("{$sigColLetter}7:{$sigColLetter}{$highestRow}")
+                        ->getAlignment()
+                        ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                        ->setVertical(Alignment::VERTICAL_CENTER);
+                }
             }
 
-            if ($highestRow >= 7) {
-                $sheet->getStyle("{$sigColLetter}7:{$sigColLetter}{$highestRow}")
-                    ->getAlignment()
-                    ->setHorizontal(Alignment::HORIZONTAL_CENTER)
-                    ->setVertical(Alignment::VERTICAL_CENTER);
+            if ($swafotoColIndex !== null) {
+                $swafotoColLetter = Coordinate::stringFromColumnIndex($swafotoColIndex);
+                $sheet->getColumnDimension($swafotoColLetter)->setWidth(14);
+                $thumbnailService = app(\App\Services\SwafotoThumbnailService::class);
+
+                foreach ($attendees as $idx => $attendee) {
+                    $rowNumber = 7 + $idx;
+                    $jpegBinary = $thumbnailService->toJpegBinary($attendee->swafoto_data);
+                    if ($jpegBinary === null) {
+                        continue;
+                    }
+
+                    $tempPath = $this->createTempImageFile($jpegBinary, 'jpg');
+                    if ($tempPath === null) {
+                        continue;
+                    }
+
+                    try {
+                        $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing();
+                        $drawing->setName('Swafoto ' . ($attendee->full_name ?? 'Peserta'));
+                        $drawing->setDescription('Swafoto ' . ($attendee->full_name ?? 'Peserta'));
+                        $drawing->setPath($tempPath);
+                        $drawing->setHeight(36);
+                        $drawing->setCoordinates($swafotoColLetter . $rowNumber);
+                        $drawing->setOffsetX(18);
+                        $drawing->setOffsetY(4);
+                        $drawing->setWorksheet($sheet);
+                    } catch (\Throwable) {
+                        // Fail silently if swafoto thumbnail cannot be embedded
+                    }
+                }
+
+                if ($highestRow >= 7) {
+                    $sheet->getStyle("{$swafotoColLetter}7:{$swafotoColLetter}{$highestRow}")
+                        ->getAlignment()
+                        ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                        ->setVertical(Alignment::VERTICAL_CENTER);
+                }
             }
         }
 
@@ -294,13 +399,33 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
         $pimpinanPosition = $this->event->pimpinan_position;
         $pimpinanSignature = $this->event->pimpinan_signature;
 
-        // Fallback ke profil pimpinan default jika pimpinan kegiatan belum diset khusus
-        if (!$pimpinanName && class_exists(\App\Services\AppConfigService::class)) {
+        // Fallback ke penandatangan default milik pembuat agenda, lalu profil pimpinan global
+        if (! $pimpinanName && $this->event->created_by) {
+            try {
+                if (Schema::hasTable('signatories')) {
+                    $defaultSignatory = \App\Models\Signatory::where('user_id', $this->event->created_by)
+                        ->orderByDesc('is_default')
+                        ->orderBy('name')
+                        ->first();
+                    if ($defaultSignatory) {
+                        $pimpinanName = $defaultSignatory->name;
+                        $pimpinanNip = $defaultSignatory->nip;
+                        $pimpinanPosition = $defaultSignatory->position;
+                        $pimpinanSignature = $defaultSignatory->signature_data;
+                    }
+                }
+            } catch (\Throwable) {
+                // Abaikan jika tabel belum tersedia
+            }
+        }
+
+        if (! $pimpinanName && class_exists(\App\Services\AppConfigService::class)) {
             try {
                 $defaultPimpinan = app(\App\Services\AppConfigService::class)->getPimpinanProfile();
                 $pimpinanName = $defaultPimpinan['name'] ?? null;
                 $pimpinanNip = $defaultPimpinan['nip'] ?? null;
                 $pimpinanPosition = $defaultPimpinan['position'] ?? ('Ketua ' . $this->event->work_unit);
+                $pimpinanSignature = $defaultPimpinan['signature_data'] ?? ($defaultPimpinan['signature_url'] ?? null);
             } catch (\Throwable) {
                 // Abaikan jika service tidak tersedia
             }
@@ -315,38 +440,55 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             $signRow = $highestRow + 2;
 
             // Baris Tempat & Tanggal
-            $dateText = $this->event->pimpinan_date_text ?: ('Jakarta, ' . $this->event->event_date->translatedFormat('d F Y'));
-            $sheet->setCellValue("{$signCol}{$signRow}", $dateText);
+            $dateText = $this->event->pimpinan_date_text ?: ('Jakarta, ' . $dateFallback);
+            $sheet->setCellValue("{$signCol}{$signRow}", $this->sanitizeFormula($dateText));
 
             // Baris Jabatan Penandatangan
             $posText = $pimpinanPosition ?: ('Ketua ' . $this->event->work_unit);
-            $sheet->setCellValue("{$signCol}" . ($signRow + 1), $posText);
+            $sheet->setCellValue("{$signCol}" . ($signRow + 1), $this->sanitizeFormula($posText));
 
             if ($colCount > 1 && $signStartColIndex !== $signEndColIndex) {
                 $sheet->mergeCells("{$signCol}{$signRow}:{$signEndCol}{$signRow}");
                 $sheet->mergeCells("{$signCol}" . ($signRow + 1) . ":{$signEndCol}" . ($signRow + 1));
             }
 
-            // Sisipkan Gambar Tanda Tangan jika tersedia
-            if ($pimpinanSignature && str_starts_with($pimpinanSignature, 'data:image')) {
+            // Beri tinggi ruang tanda tangan yang proporsional (3 baris x 18pt)
+            $sheet->getRowDimension($signRow + 2)->setRowHeight(18);
+            $sheet->getRowDimension($signRow + 3)->setRowHeight(18);
+            $sheet->getRowDimension($signRow + 4)->setRowHeight(18);
+
+            // Sisipkan Gambar Tanda Tangan jika tersedia (auto-trim & center)
+            if ($pimpinanSignature) {
                 try {
-                    $parts = explode(',', $pimpinanSignature);
-                    $base64 = count($parts) > 1 ? $parts[1] : $parts[0];
-                    $imageBinary = base64_decode($base64);
+                    $signatureService = app(\App\Services\SignatureImageService::class);
+                    $imageBinary = $signatureService->toTrimmedPngBinary($pimpinanSignature);
 
-                    if ($imageBinary !== false) {
-                        $tempPath = tempnam(sys_get_temp_dir(), 'hadirin_sig_') . '.png';
-                        file_put_contents($tempPath, $imageBinary);
+                    if ($imageBinary !== null) {
+                        $tempPath = $this->createTempImageFile($imageBinary, 'png');
+                        if ($tempPath !== null) {
+                            $sigHeight = 52;
+                            $imgInfo = @getimagesizefromstring($imageBinary);
+                            $renderedWidth = ($imgInfo && $imgInfo[1] > 0)
+                                ? (int) round($sigHeight * ($imgInfo[0] / $imgInfo[1]))
+                                : 120;
 
-                        $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing();
-                        $drawing->setName('Bukti Pengesahan Pimpinan');
-                        $drawing->setDescription('Tanda Tangan Pimpinan');
-                        $drawing->setPath($tempPath);
-                        $drawing->setHeight(65);
-                        $drawing->setCoordinates($signCol . ($signRow + 2));
-                        $drawing->setOffsetX(35);
-                        $drawing->setOffsetY(4);
-                        $drawing->setWorksheet($sheet);
+                            $mergedWidthPx = 0;
+                            for ($c = $signStartColIndex; $c <= $signEndColIndex; $c++) {
+                                $colW = $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($c))->getWidth();
+                                $mergedWidthPx += (int) round(($colW > 0 ? $colW : 18) * 7 + 5);
+                            }
+                            $offsetX = max(4, (int) round(($mergedWidthPx - $renderedWidth) / 2));
+
+                            $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing();
+                            $drawing->setName('Bukti Pengesahan Pimpinan');
+                            $drawing->setDescription('Tanda Tangan Pimpinan');
+                            $drawing->setPath($tempPath);
+                            $drawing->setHeight($sigHeight);
+                            $drawing->setCoordinates($signCol . ($signRow + 2));
+                            $drawing->setOffsetX($offsetX);
+                            $drawing->setOffsetY(8);
+                            $drawing->setWorksheet($sheet);
+                        }
                     }
                 } catch (\Throwable) {
                     // Fail gracefully jika format gambar tidak valid
@@ -357,7 +499,7 @@ final class SpjAttendanceExport implements FromCollection, WithHeadings, WithSty
             $nameRow = $signRow + 5;
             $nipRow = $signRow + 6;
 
-            $sheet->setCellValue("{$signCol}{$nameRow}", $pimpinanName ?: '-');
+            $sheet->setCellValue("{$signCol}{$nameRow}", $this->sanitizeFormula($pimpinanName ?: '-'));
             $sheet->setCellValue("{$signCol}{$nipRow}", $pimpinanNip ? 'NIP. ' . $pimpinanNip : '');
 
             if ($colCount > 1 && $signStartColIndex !== $signEndColIndex) {

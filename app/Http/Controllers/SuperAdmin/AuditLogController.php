@@ -18,12 +18,15 @@ final class AuditLogController extends Controller
 
         $logs = AuditLog::query()
             ->when($search, function ($query, $search) {
-                $query->where('username', 'like', "%{$search}%")
-                    ->orWhere('detail', 'like', "%{$search}%");
+                $query->where(function ($sub) use ($search) {
+                    $sub->where('username', 'like', "%{$search}%")
+                        ->orWhere('detail', 'like', "%{$search}%");
+                });
             })
             ->when($actionFilter, fn ($q) => $q->where('action', $actionFilter))
             ->orderBy('timestamp', 'desc')
-            ->paginate(25);
+            ->paginate(25)
+            ->withQueryString();
 
         $actions = AuditLog::select('action')->distinct()->pluck('action');
 

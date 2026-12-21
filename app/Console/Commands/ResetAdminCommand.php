@@ -10,12 +10,13 @@ use App\Services\AuditLogService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 final class ResetAdminCommand extends Command
 {
     protected $signature = 'admin:reset 
                             {--username=superadmin : Username akun super admin} 
-                            {--password=AdminPriok2026! : Password baru} 
+                            {--password= : Password baru (jika kosong akan dibuat acak atau diminta)} 
                             {--name=Super Admin BBKK : Nama lengkap admin}';
 
     protected $description = 'Rescue CLI: Me-reset kredensial Super Admin dan membersihkan cache kegagalan login (pengganti perbaikiLoginAdmin GAS)';
@@ -23,7 +24,10 @@ final class ResetAdminCommand extends Command
     public function handle(AuditLogService $auditLogService): int
     {
         $username = (string) $this->option('username');
-        $password = (string) $this->option('password');
+        $password = (string) ($this->option('password') ?? '');
+        if ($password === '') {
+            $password = Str::password(16);
+        }
         $name = (string) $this->option('name');
 
         $this->info("Memproses reset akun pengelola sistem: {$username}...");

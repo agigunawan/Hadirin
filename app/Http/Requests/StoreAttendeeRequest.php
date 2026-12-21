@@ -38,8 +38,11 @@ final class StoreAttendeeRequest extends FormRequest
         $address = strip_tags(trim((string) $this->input('address')));
         $gender = $this->input('gender');
 
+        $event = $this->getEvent();
+        $isFullNameActive = ! $event || $event->isFieldActive('full_name');
+
         $this->merge([
-            'full_name' => $fullName !== '' ? $fullName : 'Peserta Hadir',
+            'full_name' => $fullName !== '' ? $fullName : ($isFullNameActive ? '' : 'Peserta Hadir'),
             'agency' => $agency !== '' ? $agency : null,
             'is_internal' => $this->has('is_internal') ? filter_var($this->input('is_internal'), FILTER_VALIDATE_BOOLEAN) : true,
             'nip_or_id' => $nipOrId !== '' ? $nipOrId : null,
@@ -60,8 +63,10 @@ final class StoreAttendeeRequest extends FormRequest
 
         $rules = [
             'is_internal' => ['nullable', 'boolean'],
-            'signature_data' => ['required', 'string', 'starts_with:data:image/png;base64,'],
-            'coordinates' => ['nullable', 'string', 'max:100'],
+            'signature_data' => ['required', 'string', 'max:1048576', 'regex:/^data:image\/(png|jpe?g|webp);base64,/'],
+            'coordinates' => ($event && $event->isFieldActive('coordinates') && $event->isFieldRequired('coordinates'))
+                ? ['required', 'string', 'max:100']
+                : ['nullable', 'string', 'max:100'],
         ];
 
         // full_name
@@ -75,9 +80,11 @@ final class StoreAttendeeRequest extends FormRequest
 
         // nip_or_id
         if ($event && $event->isFieldActive('nip_or_id')) {
+            $uniqueRule = Rule::unique('attendees', 'nip_or_id')
+                ->where(fn ($query) => $query->where('event_id', $event->id));
             $rules['nip_or_id'] = $event->isFieldRequired('nip_or_id')
-                ? ['required', 'string', 'min:4', 'max:20']
-                : ['nullable', 'string', 'max:20'];
+                ? ['required', 'string', 'min:4', 'max:20', $uniqueRule]
+                : ['nullable', 'string', 'max:20', $uniqueRule];
         } else {
             $rules['nip_or_id'] = ['nullable', 'string', 'max:20'];
         }
@@ -135,6 +142,15 @@ final class StoreAttendeeRequest extends FormRequest
             $rules['bank_account_name'] = ['required_if:has_transport,true', 'nullable', 'string', 'max:100'];
         }
 
+        // swafoto
+        if ($event && $event->isFieldActive('swafoto')) {
+            $rules['swafoto_data'] = $event->isFieldRequired('swafoto')
+                ? ['required', 'string', 'max:4194304', 'regex:/^data:image\/(png|jpe?g|webp);base64,/']
+                : ['nullable', 'string', 'max:4194304', 'regex:/^data:image\/(png|jpe?g|webp);base64,/'];
+        } else {
+            $rules['swafoto_data'] = ['nullable', 'string', 'max:4194304'];
+        }
+
         return $rules;
     }
 
@@ -147,14 +163,19 @@ final class StoreAttendeeRequest extends FormRequest
             'nip_or_id.required' => 'NIP, NIK, atau nomor identitas pegawai wajib diisi.',
             'nip_or_id.min' => 'NIP, NIK, atau nomor identitas minimal :min karakter.',
             'nip_or_id.max' => 'NIP, NIK, atau nomor identitas maksimal :max karakter.',
+            'nip_or_id.unique' => 'Data kehadiran dengan NIP/NIK tersebut sudah tercatat pada kegiatan ini.',
+            'coordinates.required' => 'Koordinat lokasi GPS wajib dideteksi.',
             'position.required' => 'Jabatan kedinasan wajib diisi.',
             'phone.required' => 'Nomor HP / WhatsApp wajib diisi untuk koordinasi kedinasan.',
             'address.required' => 'Alamat instansi/domisili wajib diisi.',
             'bank_name.required_if' => 'Nama Bank wajib diisi apabila memilih penggantian transport.',
             'bank_account_no.required_if' => 'Nomor Rekening wajib diisi apabila memilih penggantian transport.',
             'bank_account_name.required_if' => 'Nama Pemilik Rekening wajib diisi sesuai buku tabungan.',
+            'swafoto_data.required' => 'Foto swafoto (selfie) bukti kehadiran wajib diambil.',
+            'swafoto_data.regex' => 'Format foto swafoto tidak valid (harus PNG, JPG, atau WebP).',
+            'swafoto_data.max' => 'Ukuran foto swafoto melebihi batas maksimal.',
             'signature_data.required' => 'Tanda tangan digital wajib dibubuhkan pada kanvas.',
-            'signature_data.starts_with' => 'Format tanda tangan digital tidak valid (harus data image PNG).',
+            'signature_data.regex' => 'Format tanda tangan digital tidak valid (harus PNG, JPG, atau WebP).',
         ];
     }
 }

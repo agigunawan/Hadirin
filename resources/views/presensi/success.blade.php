@@ -28,17 +28,17 @@
 
         <div class="flex justify-between items-baseline border-b border-slate-200/60 pb-2">
             <span class="text-[11px] font-bold uppercase text-slate-400">NIP / NIK</span>
-            <span class="text-xs font-mono font-bold text-slate-800">{{ $attendee->nip_or_id }}</span>
+            <span class="text-xs font-mono font-bold text-slate-800">{{ $attendee->nip_or_id ?: '-' }}</span>
         </div>
 
         <div class="flex justify-between items-baseline border-b border-slate-200/60 pb-2">
             <span class="text-[11px] font-bold uppercase text-slate-400">Instansi</span>
-            <span class="text-xs font-medium text-slate-700">{{ $attendee->agency }}</span>
+            <span class="text-xs font-medium text-slate-700">{{ $attendee->agency ?: '-' }}</span>
         </div>
 
         <div class="flex justify-between items-baseline">
             <span class="text-[11px] font-bold uppercase text-slate-400">Waktu Tercatat</span>
-            <span class="text-xs font-mono text-emerald-700 font-bold">{{ $attendee->created_at->format('d/m/Y H:i:s') }} WIB</span>
+            <span class="text-xs font-mono text-emerald-700 font-bold">{{ $attendee->created_at?->format('d/m/Y H:i:s') ?? '-' }} WIB</span>
         </div>
     </div>
 

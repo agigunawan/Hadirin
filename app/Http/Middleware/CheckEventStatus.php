@@ -35,7 +35,7 @@ final class CheckEventStatus
             return response()->view('presensi.closed', [
                 'event' => $event,
                 'message' => 'Sesi daftar hadir untuk kegiatan ini sedang ditutup atau telah selesai.',
-            ]);
+            ], 410);
         }
 
         // Simpan instance event ke dalam request attribute agar controller tidak perlu query ulang

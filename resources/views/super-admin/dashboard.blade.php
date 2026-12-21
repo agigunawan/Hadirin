@@ -5,9 +5,44 @@
     roomModalOpen: false,
     selectedRoom: null,
     roomsData: @js($roomsData),
+    createRoomModalOpen: false,
+    editRoomModalOpen: false,
+    deleteRoomModalOpen: false,
+    roomFormData: {
+        id: '',
+        name: '',
+        capacity: 30,
+        is_active: true
+    },
+    deleteRoomData: {
+        id: '',
+        name: '',
+        events_count: 0
+    },
     openRoom(id) {
         this.selectedRoom = this.roomsData.find(r => r.id === id) || null;
         this.roomModalOpen = true;
+    },
+    openEditFromDetail() {
+        if (!this.selectedRoom) return;
+        this.roomFormData = {
+            id: this.selectedRoom.id,
+            name: this.selectedRoom.name,
+            capacity: this.selectedRoom.capacity === '-' ? 30 : this.selectedRoom.capacity,
+            is_active: Boolean(this.selectedRoom.is_active)
+        };
+        this.roomModalOpen = false;
+        this.editRoomModalOpen = true;
+    },
+    openDeleteFromDetail() {
+        if (!this.selectedRoom) return;
+        this.deleteRoomData = {
+            id: this.selectedRoom.id,
+            name: this.selectedRoom.name,
+            events_count: (this.selectedRoom.events && this.selectedRoom.events.length) || 0
+        };
+        this.roomModalOpen = false;
+        this.deleteRoomModalOpen = true;
     }
 }">
     <!-- Top Greeting Banner -->
@@ -157,10 +192,25 @@
                     <h3 class="text-base font-extrabold text-slate-900 tracking-tight">Ketersediaan Ruang Rapat</h3>
                     <p class="text-xs text-slate-500">Status penggunaan ruang rapat dinas hari ini</p>
                 </div>
-                <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md shrink-0">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    {{ Carbon\Carbon::today()->translatedFormat('d M') }}
-                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        {{ Carbon\Carbon::today()->translatedFormat('d M') }}
+                    </span>
+                    <button type="button"
+                            @click="createRoomModalOpen = true"
+                            title="Tambah Ruang Rapat Baru"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 transition-colors shadow-2xs cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                        <span>Tambah</span>
+                    </button>
+                    <a href="{{ route('super-admin.rooms.index') }}" 
+                       title="Kelola Ruang Rapat Selengkapnya"
+                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 hover:text-slate-900 transition-colors">
+                        <span>Kelola</span>
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </a>
+                </div>
             </div>
 
             <div class="space-y-2.5 pt-1">
@@ -363,15 +413,246 @@
             </div>
 
             <!-- Modal Footer -->
-            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
-                <a href="{{ route('super-admin.events.index') }}" class="text-xs font-bold text-brand-700 hover:text-brand-800 flex items-center gap-1">
-                    <span>Lihat Seluruh Agenda</span>
-                    <span>&rarr;</span>
-                </a>
-                <button type="button" @click="roomModalOpen = false" class="btn-secondary py-2 px-5 text-xs font-bold rounded-xl cursor-pointer">
-                    Tutup
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <button type="button" 
+                            @click="openEditFromDetail()" 
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        <span>Edit Ruangan</span>
+                    </button>
+                    <button type="button" 
+                            @click="openDeleteFromDetail()" 
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        <span>Hapus</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('super-admin.rooms.index') }}" class="text-xs font-bold text-brand-700 hover:text-brand-800 flex items-center gap-1">
+                        <span>Kelola Semua Ruang</span>
+                        <span>&rarr;</span>
+                    </a>
+                    <button type="button" @click="roomModalOpen = false" class="btn-secondary py-1.5 px-4 text-xs font-bold rounded-xl cursor-pointer">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Modal Tambah Ruang Rapat (From Dashboard) -->
+    <div x-show="createRoomModalOpen" 
+         x-cloak 
+         @keydown.escape.window="createRoomModalOpen = false"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         style="display: none;">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-7 shadow-2xl border border-slate-200 overflow-hidden"
+             @click.away="createRoomModalOpen = false">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900 tracking-tight">Tambah Ruang Rapat</h2>
+                        <p class="text-xs text-slate-500">Daftarkan ruang rapat dinas baru</p>
+                    </div>
+                </div>
+                <button type="button" @click="createRoomModalOpen = false" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
+
+            <form method="POST" action="{{ route('super-admin.rooms.store') }}" class="space-y-4 pt-4">
+                @csrf
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nama Ruang Rapat <span class="text-rose-500">*</span></label>
+                    <input type="text" 
+                           name="name" 
+                           required 
+                           maxlength="100" 
+                           placeholder="Contoh: Ruang Rapat Cendrawasih" 
+                           class="form-input text-xs py-2.5 rounded-xl w-full">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Kapasitas Kursi Peserta <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <input type="number" 
+                               name="capacity" 
+                               required 
+                               min="1" 
+                               max="1000" 
+                               value="30"
+                               class="form-input text-xs py-2.5 rounded-xl w-full pr-14">
+                        <div class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-xs text-slate-400 font-semibold">
+                            Kursi
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <label class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition-colors">
+                        <input type="checkbox" name="is_active" value="1" checked class="w-4 h-4 text-brand-600 rounded border-slate-300 focus:ring-brand-500">
+                        <div>
+                            <div class="text-xs font-bold text-slate-800">Status Aktif & Siap Operasional</div>
+                            <div class="text-[10px] text-slate-500">Ruangan dapat langsung dipilih oleh tim kerja.</div>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <button type="button" @click="createRoomModalOpen = false" class="btn-secondary py-2.5 px-4 text-xs font-bold rounded-xl">
+                        Batal
+                    </button>
+                    <button type="submit" class="btn-primary py-2.5 px-5 text-xs font-bold rounded-xl shadow-md shadow-brand-500/20">
+                        Simpan Ruangan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Quick Modal Edit Ruang Rapat (From Dashboard) -->
+    <div x-show="editRoomModalOpen" 
+         x-cloak 
+         @keydown.escape.window="editRoomModalOpen = false"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         style="display: none;">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-7 shadow-2xl border border-slate-200 overflow-hidden"
+             @click.away="editRoomModalOpen = false">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900 tracking-tight">Edit Ruang Rapat</h2>
+                        <p class="text-xs text-slate-500">Perbarui informasi ruang rapat</p>
+                    </div>
+                </div>
+                <button type="button" @click="editRoomModalOpen = false" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form method="POST" :action="'{{ url('super-admin/rooms') }}/' + roomFormData.id" class="space-y-4 pt-4">
+                @csrf
+                @method('PUT')
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nama Ruang Rapat <span class="text-rose-500">*</span></label>
+                    <input type="text" 
+                           name="name" 
+                           required 
+                           maxlength="100" 
+                           x-model="roomFormData.name"
+                           class="form-input text-xs py-2.5 rounded-xl w-full">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Kapasitas Kursi Peserta <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <input type="number" 
+                               name="capacity" 
+                               required 
+                               min="1" 
+                               max="1000" 
+                               x-model="roomFormData.capacity"
+                               class="form-input text-xs py-2.5 rounded-xl w-full pr-14">
+                        <div class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-xs text-slate-400 font-semibold">
+                            Kursi
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <label class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition-colors">
+                        <input type="checkbox" name="is_active" value="1" :checked="roomFormData.is_active" class="w-4 h-4 text-brand-600 rounded border-slate-300 focus:ring-brand-500">
+                        <div>
+                            <div class="text-xs font-bold text-slate-800">Status Aktif & Siap Operasional</div>
+                            <div class="text-[10px] text-slate-500">Hilangkan centang untuk menutup ruangan ini.</div>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <button type="button" @click="editRoomModalOpen = false" class="btn-secondary py-2.5 px-4 text-xs font-bold rounded-xl">
+                        Batal
+                    </button>
+                    <button type="submit" class="btn-primary py-2.5 px-5 text-xs font-bold rounded-xl shadow-md shadow-brand-500/20">
+                        Perbarui Ruangan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Quick Modal Hapus Ruang Rapat (From Dashboard) -->
+    <div x-show="deleteRoomModalOpen" 
+         x-cloak 
+         @keydown.escape.window="deleteRoomModalOpen = false"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         style="display: none;">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-7 shadow-2xl border border-slate-200 overflow-hidden"
+             @click.away="deleteRoomModalOpen = false">
+            <div class="flex items-center gap-3.5 pb-4 border-b border-slate-100">
+                <div class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div>
+                    <h2 class="text-base font-extrabold text-slate-900 tracking-tight">Hapus Ruang Rapat?</h2>
+                    <p class="text-xs text-slate-500">Konfirmasi penghapusan data ruangan</p>
+                </div>
+            </div>
+
+            <div class="py-4 space-y-3">
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    Apakah Anda yakin ingin menghapus ruangan <strong class="text-slate-900 font-bold" x-text="deleteRoomData.name"></strong>?
+                </p>
+
+                <template x-if="deleteRoomData.events_count > 0">
+                    <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
+                        <div class="font-bold flex items-center gap-1.5 text-amber-800">
+                            <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                            <span>Peringatan Proteksi Data:</span>
+                        </div>
+                        <p class="text-[11px] text-amber-700 leading-normal">
+                            Ruangan ini telah memiliki riwayat agenda kegiatan. Sistem akan menolak penghapusan permanen guna melindungi arsip SPJ. Anda dapat menonaktifkan ruangan ini di menu Ruang Rapat.
+                        </p>
+                    </div>
+                </template>
+            </div>
+
+            <form method="POST" :action="'{{ url('super-admin/rooms') }}/' + deleteRoomData.id" class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                @csrf
+                @method('DELETE')
+                <button type="button" @click="deleteRoomModalOpen = false" class="btn-secondary py-2.5 px-4 text-xs font-bold rounded-xl">
+                    Batal
+                </button>
+                <button type="submit" class="py-2.5 px-5 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition-colors">
+                    Ya, Hapus Ruangan
+                </button>
+            </form>
         </div>
     </div>
 </div>

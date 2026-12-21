@@ -34,10 +34,10 @@
     <!-- Presensi Form -->
     <div class="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-200/80" 
          x-data="{
-             hasTransport: {{ old('has_transport', 'false') ? 'true' : 'false' }},
+             hasTransport: @js((bool) old('has_transport', false)),
              gpsStatus: 'idle',
              gpsMessage: '',
-             coordinates: '{{ old('coordinates', '') }}',
+             coordinates: @js(old('coordinates', '')),
              pad: null,
              initPad() {
                  this.$nextTick(() => {
@@ -72,11 +72,106 @@
                  }
              },
              useDefaultOfficeGps() {
-                 this.coordinates = '-6.107738, 106.881249';
+                 const defaultCoords = @js($defaultOfficeCoords ?? null);
+                 if (!defaultCoords) return;
+                 this.coordinates = defaultCoords;
                  this.gpsStatus = 'success';
                  this.gpsMessage = 'Titik kantor BBKK Tanjung Priok disetel.';
              },
+             swafotoData: @js(old('swafoto_data', '')),
+             isLiveCameraOpen: false,
+             cameraError: '',
+             cameraStream: null,
+             handleSwafotoFile(event) {
+                 const file = event.target.files[0];
+                 if (!file) return;
+
+                 const reader = new FileReader();
+                 reader.onload = (e) => {
+                     const img = new Image();
+                     img.onload = () => {
+                         const canvas = document.createElement('canvas');
+                         const maxDimension = 640;
+                         let width = img.width;
+                         let height = img.height;
+
+                         if (width > height) {
+                             if (width > maxDimension) {
+                                 height = Math.round((height * maxDimension) / width);
+                                 width = maxDimension;
+                             }
+                         } else {
+                             if (height > maxDimension) {
+                                 width = Math.round((width * maxDimension) / height);
+                                 height = maxDimension;
+                             }
+                         }
+
+                         canvas.width = width;
+                         canvas.height = height;
+                         const ctx = canvas.getContext('2d');
+                         ctx.drawImage(img, 0, 0, width, height);
+
+                         this.swafotoData = canvas.toDataURL('image/jpeg', 0.75);
+                         this.stopLiveCamera();
+                     };
+                     img.src = e.target.result;
+                 };
+                 reader.readAsDataURL(file);
+             },
+             async startLiveCamera() {
+                 this.cameraError = '';
+                 this.isLiveCameraOpen = true;
+                 try {
+                     const stream = await navigator.mediaDevices.getUserMedia({
+                         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+                     });
+                     this.cameraStream = stream;
+                     this.$nextTick(() => {
+                         if (this.$refs.videoPreview) {
+                             this.$refs.videoPreview.srcObject = stream;
+                             this.$refs.videoPreview.play();
+                         }
+                     });
+                 } catch (err) {
+                     this.cameraError = 'Tidak dapat mengakses kamera: ' + (err.message || 'Izin kamera ditolak.');
+                     this.isLiveCameraOpen = false;
+                     alert(this.cameraError);
+                 }
+             },
+             captureLiveCamera() {
+                 if (!this.$refs.videoPreview) return;
+                 const video = this.$refs.videoPreview;
+                 const canvas = document.createElement('canvas');
+                 canvas.width = video.videoWidth || 640;
+                 canvas.height = video.videoHeight || 480;
+                 const ctx = canvas.getContext('2d');
+                 ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                 this.swafotoData = canvas.toDataURL('image/jpeg', 0.75);
+                 this.stopLiveCamera();
+             },
+             stopLiveCamera() {
+                 if (this.cameraStream) {
+                     this.cameraStream.getTracks().forEach(track => track.stop());
+                     this.cameraStream = null;
+                 }
+                 this.isLiveCameraOpen = false;
+             },
+             clearSwafoto() {
+                 this.swafotoData = '';
+                 this.stopLiveCamera();
+                 if (this.$refs.swafotoFileInput) {
+                     this.$refs.swafotoFileInput.value = '';
+                 }
+             },
              submitForm(e) {
+                 @if($event->isFieldActive('swafoto'))
+                     if (!this.swafotoData) {
+                         e.preventDefault();
+                         alert('Mohon ambil foto swafoto bukti kehadiran terlebih dahulu.');
+                         return false;
+                     }
+                 @endif
                  if (!this.pad || this.pad.isEmpty()) {
                      e.preventDefault();
                      alert('Mohon bubuhkan tanda tangan Anda pada kotak kanvas yang telah disediakan.');
@@ -262,10 +357,12 @@
                             <span x-text="gpsMessage || 'GPS tidak terdeteksi pada perangkat ini.'"></span>
                         </div>
                         <div class="flex items-center gap-2 pt-0.5">
-                            <button type="button" @click="useDefaultOfficeGps" class="font-bold underline hover:text-amber-950 cursor-pointer">
-                                Gunakan Titik Kantor BBKK Priok
-                            </button>
-                            <span>•</span>
+                            @if(!($isGeofenceEnforced ?? false) && !empty($defaultOfficeCoords))
+                                <button type="button" @click="useDefaultOfficeGps" class="font-bold underline hover:text-amber-950 cursor-pointer">
+                                    Gunakan Titik Kantor BBKK Priok
+                                </button>
+                                <span>•</span>
+                            @endif
                             <button type="button" @click="gpsStatus = 'idle'" class="text-slate-500 hover:text-slate-700 cursor-pointer">
                                 Abaikan
                             </button>
@@ -274,9 +371,103 @@
 
                     <!-- Input Field if GPS Filled -->
                     <div x-show="coordinates" class="flex items-center gap-2 pt-0.5">
-                        <input type="text" x-model="coordinates" placeholder="Contoh: -6.1077, 106.8812" class="form-input py-1 px-2.5 text-xs rounded-lg font-mono flex-1 bg-white">
+                        <input type="text" x-model="coordinates" readonly placeholder="Contoh: -6.1058, 106.8837" class="form-input py-1 px-2.5 text-xs rounded-lg font-mono flex-1 bg-slate-100 text-slate-600 cursor-not-allowed">
                         <button type="button" @click="coordinates = ''; gpsStatus = 'idle'" class="text-[11px] text-rose-600 hover:underline px-1 cursor-pointer">Reset</button>
                     </div>
+                </div>
+            @endif
+
+            @if($event->isFieldActive('swafoto'))
+                <!-- Swafoto Bukti Kehadiran (Selfie) -->
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            </div>
+                            <div>
+                                <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                    <span>Swafoto Bukti Kehadiran (Selfie)</span>
+                                    <span class="text-rose-500 font-bold">*</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500">Ambil foto selfie di lokasi kegiatan sebagai bukti fisik kehadiran.</div>
+                            </div>
+                        </div>
+
+                        <template x-if="swafotoData">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>Foto Siap</span>
+                            </span>
+                        </template>
+                    </div>
+
+                    <!-- Input file capture camera (mobile + desktop) -->
+                    <input type="file" 
+                           accept="image/*" 
+                           capture="user" 
+                           x-ref="swafotoFileInput" 
+                           @change="handleSwafotoFile($event)" 
+                           class="hidden">
+
+                    <!-- State 1: Belum ada foto -->
+                    <div x-show="!swafotoData && !isLiveCameraOpen" class="space-y-2">
+                        <div class="flex flex-col sm:flex-row items-center gap-2">
+                            <button type="button" 
+                                    @click="$refs.swafotoFileInput.click()" 
+                                    class="w-full sm:w-auto flex-1 btn-primary py-2.5 px-4 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                <span>Ambil Foto / Buka Kamera</span>
+                            </button>
+
+                            <button type="button" 
+                                    @click="startLiveCamera" 
+                                    class="w-full sm:w-auto btn-secondary py-2.5 px-4 text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer">
+                                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                <span>Kamera Langsung (Webcam)</span>
+                            </button>
+                        </div>
+                        <p class="text-[10px] text-slate-400 text-center sm:text-left">
+                            *Gunakan kamera depan ponsel Anda atau webcam laptop untuk mengambil foto swafoto.
+                        </p>
+                    </div>
+
+                    <!-- State 2: Live Webcam Stream Viewfinder -->
+                    <div x-show="isLiveCameraOpen" x-cloak class="space-y-3">
+                        <div class="relative bg-black rounded-2xl overflow-hidden aspect-video max-w-sm mx-auto shadow-inner flex items-center justify-center">
+                            <video x-ref="videoPreview" autoplay playsinline class="w-full h-full object-cover"></video>
+                        </div>
+                        <div class="flex items-center justify-center gap-2">
+                            <button type="button" 
+                                    @click="captureLiveCamera" 
+                                    class="btn-primary py-2 px-5 text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-brand-500/20 cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+                                <span>Jepret Foto Sekarang</span>
+                            </button>
+                            <button type="button" 
+                                    @click="stopLiveCamera" 
+                                    class="btn-secondary py-2 px-3 text-xs font-bold rounded-xl cursor-pointer">
+                                Batal
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- State 3: Foto Sudah Diambil (Preview) -->
+                    <div x-show="swafotoData" x-cloak class="flex items-center gap-4 p-3 bg-white rounded-xl border border-slate-200">
+                        <img :src="swafotoData" alt="Swafoto" class="w-20 h-20 rounded-xl object-cover border border-slate-300 shadow-xs shrink-0">
+                        <div class="space-y-1 flex-1 min-w-0">
+                            <div class="text-xs font-bold text-slate-800">Swafoto Siap Digunakan</div>
+                            <div class="text-[10px] text-slate-500">Foto bukti kehadiran Anda telah tersimpan dan siap dikirim.</div>
+                            <button type="button" 
+                                    @click="clearSwafoto" 
+                                    class="text-xs text-rose-600 hover:text-rose-700 font-bold flex items-center gap-1 pt-1 cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                <span>Ambil Ulang Foto</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="swafoto_data" x-model="swafotoData">
                 </div>
             @endif
 

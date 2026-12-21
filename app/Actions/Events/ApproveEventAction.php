@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Events;
 
 use App\Enums\EventStatus;
-use App\Exceptions\RoomCollisionException;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\AuditLogService;
@@ -23,32 +22,38 @@ final class ApproveEventAction
 
     public function execute(Event $event, User $actor): Event
     {
-        // 1. Pastikan tidak ada bentrok jadwal dengan agenda yang sudah disetujui sebelumnya
-        if ($this->collisionService->hasCollision(
-            roomId: $event->room_id,
-            eventDate: $event->event_date->toDateString(),
-            startMinutes: $event->start_minutes,
-            endMinutes: $event->end_minutes,
-            ignoreEventId: $event->id
-        )) {
-            throw new \RuntimeException("Tidak dapat menyetujui agenda. Terdeteksi bentrok jadwal pada ruangan ini.");
-        }
-
         return DB::transaction(function () use ($event, $actor) {
-            $event->status = EventStatus::APPROVED;
-            $event->rejection_note = null;
-            if (empty($event->qr_token)) {
-                $event->qr_token = $this->qrTokenService->generateToken();
+            $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedEvent->status !== EventStatus::PENDING) {
+                throw new \RuntimeException('Hanya agenda berstatus Menunggu Verifikasi yang dapat disetujui.');
             }
-            $event->save();
+
+            if ($this->collisionService->hasCollision(
+                roomId: $lockedEvent->room_id,
+                eventDate: $lockedEvent->event_date->toDateString(),
+                startMinutes: $lockedEvent->start_minutes,
+                endMinutes: $lockedEvent->end_minutes,
+                ignoreEventId: $lockedEvent->id,
+                onlyApproved: true,
+            )) {
+                throw new \RuntimeException('Tidak dapat menyetujui agenda. Terdeteksi bentrok jadwal dengan agenda yang sudah disetujui pada ruangan ini.');
+            }
+
+            $lockedEvent->status = EventStatus::APPROVED;
+            $lockedEvent->rejection_note = null;
+            if (empty($lockedEvent->qr_token)) {
+                $lockedEvent->qr_token = $this->qrTokenService->generateToken();
+            }
+            $lockedEvent->save();
 
             $this->auditLogService->log(
                 action: 'APPROVE_KEGIATAN',
-                detail: "Super Admin {$actor->name} menyetujui kegiatan '{$event->title}' (ID: {$event->id})",
+                detail: "Super Admin {$actor->name} menyetujui kegiatan '{$lockedEvent->title}' (ID: {$lockedEvent->id})",
                 username: $actor->username
             );
 
-            return $event;
+            return $lockedEvent;
         });
     }
 }

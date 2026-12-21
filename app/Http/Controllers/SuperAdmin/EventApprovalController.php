@@ -9,6 +9,7 @@ use App\Actions\Events\RejectEventAction;
 use App\Enums\EventStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Models\Signatory;
 use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,11 +27,17 @@ final class EventApprovalController extends Controller
             ->when($statusFilter, fn ($q) => $q->where('status', $statusFilter))
             ->orderByRaw("CASE WHEN status = 'PENDING' THEN 1 ELSE 2 END")
             ->orderBy('event_date', 'asc')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
+
+        $signatories = Signatory::orderByDesc('is_default')
+            ->orderBy('name')
+            ->get(['id', 'user_id', 'name', 'nip', 'position', 'signature_data', 'is_default']);
 
         return view('super-admin.events.index', [
             'events' => $events,
             'currentFilter' => $statusFilter,
+            'signatories' => $signatories,
         ]);
     }
 
@@ -105,5 +112,19 @@ final class EventApprovalController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    public function destroy(Event $event, Request $request): RedirectResponse
+    {
+        $title = $event->title;
+        $workUnit = $event->work_unit;
+        $event->delete();
+
+        app(AuditLogService::class)->log(
+            action: 'DELETE_KEGIATAN',
+            detail: "Super Admin {$request->user()->name} menghapus data agenda kegiatan '{$title}' ({$workUnit})"
+        );
+
+        return back()->with('success', "Data agenda kegiatan '{$title}' berhasil dihapus dari sistem.");
     }
 }

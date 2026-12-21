@@ -3,7 +3,7 @@
 @section('content')
 <div class="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-200/80"
      x-data="{ 
-         username: '{{ old('username', '') }}', 
+         username: @js(old('username', '')), 
          password: '', 
          showPassword: false,
          fill(u, p) { 
@@ -92,32 +92,32 @@
         </button>
     </form>
 
-    <!-- Quick Credentials Helper for Development -->
-    <div class="mt-8 pt-6 border-t border-slate-100 bg-slate-50/70 -mx-6 -mb-6 p-6 rounded-b-3xl">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 text-center">Klik untuk Isi Cepat (Pilih Akun):</div>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-            <button type="button" 
-                    @click="fill('superadmin', 'AdminPriok2026!')" 
-                    class="text-left p-3 rounded-xl bg-white border border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all cursor-pointer shadow-2xs group focus:outline-hidden focus:ring-2 focus:ring-brand-500">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="font-bold text-slate-800 group-hover:text-brand-700">Super Admin</span>
-                    <span class="text-[9px] font-bold uppercase tracking-wider text-brand-700 bg-brand-50 group-hover:bg-brand-100 px-1.5 py-0.5 rounded">Isi</span>
-                </div>
-                <div class="text-slate-500 font-mono text-[11px]">User: <strong class="text-slate-700">superadmin</strong></div>
-                <div class="text-slate-500 font-mono text-[11px]">Pass: <strong class="text-slate-700">AdminPriok2026!</strong></div>
-            </button>
+    @if(app()->isLocal())
+        <!-- Quick Credentials Helper for Local Development Only -->
+        <div class="mt-8 pt-6 border-t border-slate-100 bg-slate-50/70 -mx-6 -mb-6 p-6 rounded-b-3xl">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 text-center">Klik untuk Isi Cepat (Lokal):</div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <button type="button" 
+                        @click="fill('superadmin', 'AdminPriok2026!')" 
+                        class="text-left p-3 rounded-xl bg-white border border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all cursor-pointer shadow-2xs group focus:outline-hidden focus:ring-2 focus:ring-brand-500">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-slate-800 group-hover:text-brand-700">Super Admin</span>
+                        <span class="text-[9px] font-bold uppercase tracking-wider text-brand-700 bg-brand-50 group-hover:bg-brand-100 px-1.5 py-0.5 rounded">Isi</span>
+                    </div>
+                    <div class="text-slate-500 font-mono text-[11px]">User: <strong class="text-slate-700">superadmin</strong></div>
+                </button>
 
-            <button type="button" 
-                    @click="fill('timker1', 'TimkerPriok2026!')" 
-                    class="text-left p-3 rounded-xl bg-white border border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all cursor-pointer shadow-2xs group focus:outline-hidden focus:ring-2 focus:ring-brand-500">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="font-bold text-slate-800 group-hover:text-brand-700">Admin Tim Kerja</span>
-                    <span class="text-[9px] font-bold uppercase tracking-wider text-brand-700 bg-brand-50 group-hover:bg-brand-100 px-1.5 py-0.5 rounded">Isi</span>
-                </div>
-                <div class="text-slate-500 font-mono text-[11px]">User: <strong class="text-slate-700">timker1</strong></div>
-                <div class="text-slate-500 font-mono text-[11px]">Pass: <strong class="text-slate-700">TimkerPriok2026!</strong></div>
-            </button>
+                <button type="button" 
+                        @click="fill('timker1', 'TimkerPriok2026!')" 
+                        class="text-left p-3 rounded-xl bg-white border border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all cursor-pointer shadow-2xs group focus:outline-hidden focus:ring-2 focus:ring-brand-500">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-slate-800 group-hover:text-brand-700">Admin Tim Kerja</span>
+                        <span class="text-[9px] font-bold uppercase tracking-wider text-brand-700 bg-brand-50 group-hover:bg-brand-100 px-1.5 py-0.5 rounded">Isi</span>
+                    </div>
+                    <div class="text-slate-500 font-mono text-[11px]">User: <strong class="text-slate-700">timker1</strong></div>
+                </button>
+            </div>
         </div>
-    </div>
+    @endif
 </div>
 @endsection

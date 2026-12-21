@@ -7,13 +7,19 @@
     <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-brand-500/15 rounded-full blur-3xl pointer-events-none"></div>
 
     <!-- Header Section -->
-    <header class="flex items-center justify-between border-b border-white/10 pb-6 relative z-10">
+    <header class="flex items-center justify-between border-b border-white/10 pb-6 relative z-30">
         <div class="flex items-center gap-4">
-            <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-brand-500 to-emerald-300 text-slate-950 flex items-center justify-center font-black shadow-xl shadow-brand-500/30">
-                <svg class="w-9 h-9 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-            </div>
+            @if(!empty($logoUrl))
+                <div class="w-14 h-14 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-xl">
+                    <img src="{{ $logoUrl }}" alt="Logo Institusi" class="w-full h-full object-contain">
+                </div>
+            @else
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-brand-500 to-emerald-300 text-slate-950 flex items-center justify-center font-black shadow-xl shadow-brand-500/30">
+                    <svg class="w-9 h-9 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+            @endif
             <div>
                 <h1 class="text-2xl md:text-3xl font-black tracking-tight text-white flex items-center gap-2">
                     Hadir <span class="text-brand-400">In</span>
@@ -24,8 +30,15 @@
         </div>
 
         <div class="flex items-center gap-6">
-            <!-- Live Counter Component -->
-            @livewire('live-counter', ['eventId' => $event->id])
+            @if($event->status === \App\Enums\EventStatus::APPROVED)
+                <!-- Live Counter Component -->
+                @livewire('live-counter', ['eventId' => $event->id])
+            @else
+                <div class="bg-white/10 backdrop-blur-md rounded-2xl px-5 py-3 border border-white/20 text-white">
+                    <div class="text-[10px] uppercase tracking-widest text-slate-300 font-semibold">Status Sesi</div>
+                    <div class="text-sm font-extrabold">{{ $event->status->label() }}</div>
+                </div>
+            @endif
         </div>
     </header>
 
@@ -34,10 +47,17 @@
         <!-- Left: Agenda Details & 3-Step Guide (7 Cols) -->
         <div class="lg:col-span-7 space-y-8">
             <div class="space-y-4">
-                <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30 text-sm font-bold tracking-wide uppercase">
-                    <span class="w-2.5 h-2.5 rounded-full bg-brand-400 animate-ping"></span>
-                    Sesi Presensi Aktif
-                </div>
+                @if($event->status === \App\Enums\EventStatus::APPROVED)
+                    <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30 text-sm font-bold tracking-wide uppercase">
+                        <span class="w-2.5 h-2.5 rounded-full bg-brand-400 animate-ping"></span>
+                        Sesi Presensi Aktif
+                    </div>
+                @else
+                    <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-sm font-bold tracking-wide uppercase">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                        {{ $event->status->label() }}
+                    </div>
+                @endif
 
                 <h2 class="text-4xl md:text-5xl font-black text-white leading-tight tracking-tight drop-shadow-md">
                     {{ $event->title }}
@@ -95,18 +115,28 @@
                 <div class="absolute -inset-4 bg-gradient-to-r from-brand-500 to-emerald-400 rounded-3xl blur-2xl opacity-40 group-hover:opacity-60 transition duration-1000 animate-pulse"></div>
 
                 <!-- QR Container -->
-                <div class="relative bg-white p-6 rounded-3xl shadow-2xl border-4 border-white flex flex-col items-center">
-                    <div class="w-72 h-72 md:w-80 md:h-80 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
-                        {!! $qrSvg !!}
-                    </div>
+                @if($event->status === \App\Enums\EventStatus::APPROVED)
+                    <div class="relative bg-white p-6 rounded-3xl shadow-2xl border-4 border-white flex flex-col items-center">
+                        <div class="w-72 h-72 md:w-80 md:h-80 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+                            {!! $qrSvg !!}
+                        </div>
 
-                    <div class="mt-4 text-center">
-                        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Tautan Manual Presensi</div>
-                        <div class="text-xs font-mono font-semibold text-brand-700 select-all mt-0.5 truncate max-w-xs">
-                            {{ $presensiUrl }}
+                        <div class="mt-4 text-center">
+                            <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Tautan Manual Presensi</div>
+                            <div class="text-xs font-mono font-semibold text-brand-700 select-all mt-0.5 truncate max-w-xs">
+                                {{ $presensiUrl }}
+                            </div>
                         </div>
                     </div>
-                </div>
+                @else
+                    <div class="relative bg-slate-900/90 p-10 rounded-3xl shadow-2xl border border-white/15 flex flex-col items-center text-center max-w-sm">
+                        <div class="w-16 h-16 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center mb-4">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        </div>
+                        <h3 class="text-lg font-extrabold text-white">QR Code Tidak Aktif</h3>
+                        <p class="text-xs text-slate-400 mt-2">Status agenda saat ini: <strong class="text-amber-300">{{ $event->status->label() }}</strong>.</p>
+                    </div>
+                @endif
             </div>
         </div>
     </main>

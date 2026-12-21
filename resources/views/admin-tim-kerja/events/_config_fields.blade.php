@@ -1,16 +1,26 @@
+@php
+    $oldFields = old('config_fields');
+    $isFieldChecked = function (string $key, bool $default) use ($oldFields, $resolvedConfigFields): bool {
+        if (is_array($oldFields)) {
+            return filter_var($oldFields[$key] ?? false, FILTER_VALIDATE_BOOLEAN);
+        }
+        return (bool) ($resolvedConfigFields[$key]['enabled'] ?? $default);
+    };
+@endphp
 <div class="rounded-3xl border border-slate-200 bg-slate-50/70 p-5 md:p-6 space-y-4 shadow-2xs"
      x-data="{
-         checked: {
-             full_name: {{ ($resolvedConfigFields['full_name']['enabled'] ?? true) ? 'true' : 'false' }},
-             nip_or_id: {{ ($resolvedConfigFields['nip_or_id']['enabled'] ?? true) ? 'true' : 'false' }},
-             gender: {{ ($resolvedConfigFields['gender']['enabled'] ?? true) ? 'true' : 'false' }},
-             agency: {{ ($resolvedConfigFields['agency']['enabled'] ?? true) ? 'true' : 'false' }},
-             position: {{ ($resolvedConfigFields['position']['enabled'] ?? true) ? 'true' : 'false' }},
-             phone: {{ ($resolvedConfigFields['phone']['enabled'] ?? true) ? 'true' : 'false' }},
-             address: {{ ($resolvedConfigFields['address']['enabled'] ?? true) ? 'true' : 'false' }},
-             coordinates: {{ ($resolvedConfigFields['coordinates']['enabled'] ?? false) ? 'true' : 'false' }},
-             transport: {{ ($resolvedConfigFields['transport']['enabled'] ?? false) ? 'true' : 'false' }}
-         }
+         checked: @js([
+             'full_name' => $isFieldChecked('full_name', true),
+             'nip_or_id' => $isFieldChecked('nip_or_id', true),
+             'gender' => $isFieldChecked('gender', true),
+             'agency' => $isFieldChecked('agency', true),
+             'position' => $isFieldChecked('position', true),
+             'phone' => $isFieldChecked('phone', true),
+             'address' => $isFieldChecked('address', true),
+             'coordinates' => $isFieldChecked('coordinates', false),
+             'swafoto' => $isFieldChecked('swafoto', false),
+             'transport' => $isFieldChecked('transport', false),
+         ])
      }">
     <div class="border-b border-slate-200/80 pb-3">
         <div class="flex items-center gap-2">
@@ -210,7 +220,30 @@
             </div>
         </label>
 
-        <!-- 9. Ada Penggantian Biaya Transport Kedinasan -->
+        <!-- 9. Swafoto Bukti Kehadiran (Selfie) -->
+        <label class="p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 select-none"
+               :class="checked.swafoto ? 'bg-emerald-50/60 border-emerald-300 ring-2 ring-emerald-500/10 shadow-xs' : 'bg-white border-slate-200 hover:border-slate-300'">
+            <input type="checkbox" 
+                   name="config_fields[swafoto]" 
+                   value="1" 
+                   x-model="checked.swafoto"
+                   class="mt-0.5 rounded-lg border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer">
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-900 flex items-center gap-1">
+                        <span>Swafoto Bukti Kehadiran</span>
+                        <span x-show="checked.swafoto" class="text-rose-500 font-black">*</span>
+                    </span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider"
+                          :class="checked.swafoto ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'">
+                        <span x-text="checked.swafoto ? 'Muncul' : 'Tidak Muncul'"></span>
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Wajibkan foto swafoto (selfie) langsung peserta di lokasi presensi.</p>
+            </div>
+        </label>
+
+        <!-- 10. Ada Penggantian Biaya Transport Kedinasan -->
         <label class="p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 select-none md:col-span-2"
                :class="checked.transport ? 'bg-emerald-50/60 border-emerald-300 ring-2 ring-emerald-500/10 shadow-xs' : 'bg-white border-slate-200 hover:border-slate-300'">
             <input type="checkbox" 

@@ -40,6 +40,8 @@
     "CACHE_STORE": "array",
     "CACHE_DRIVER": "array",
     "SESSION_DRIVER": "cookie",
+    "SESSION_SECURE_COOKIE": "true",
+    "SESSION_ENCRYPT": "true",
     "LOG_CHANNEL": "stderr"
   }
 }

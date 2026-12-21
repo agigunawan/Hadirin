@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\AdminTimKerja\AttendeeMonitorController;
 use App\Http\Controllers\AdminTimKerja\EventController as TimKerjaEventController;
+use App\Http\Controllers\AdminTimKerja\SignatoryController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DisplayController;
 use App\Http\Controllers\PresensiController;
@@ -12,6 +13,8 @@ use App\Http\Controllers\SuperAdmin\AuditLogController;
 use App\Http\Controllers\SuperAdmin\DashboardController;
 use App\Http\Controllers\SuperAdmin\EventApprovalController;
 use App\Http\Controllers\SuperAdmin\ReportController;
+use App\Http\Controllers\SuperAdmin\RoomController;
+use App\Http\Controllers\SuperAdmin\UserController as SuperAdminUserController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -24,7 +27,7 @@ Route::get('/', fn () => redirect()->route('login'));
 
 // Autentikasi Sistem
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [LoginController::class, 'login'])->name('login.attempt');
+Route::post('/login', [LoginController::class, 'login'])->middleware(['throttle:15,1'])->name('login.attempt');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
 // Display Mode Proyektor 16:9
@@ -40,7 +43,9 @@ Route::prefix('presensi/{token}')->as('presensi.')->group(function () {
     });
 
     Route::get('/survey/{attendee}', [PresensiController::class, 'survey'])->name('survey');
-    Route::post('/survey/{attendee}', [PresensiController::class, 'storeSurvey'])->name('survey.store');
+    Route::post('/survey/{attendee}', [PresensiController::class, 'storeSurvey'])
+        ->middleware(['throttle:30,1'])
+        ->name('survey.store');
     Route::get('/success/{attendee}', [PresensiController::class, 'success'])->name('success');
 });
 
@@ -59,14 +64,32 @@ Route::middleware(['auth', 'role:SUPER_ADMIN'])
         Route::post('/events/{event}/pimpinan', [TimKerjaEventController::class, 'updatePimpinan'])->name('events.pimpinan');
         Route::get('/events/{event}/export', [ReportController::class, 'exportSpj'])->name('events.export');
         Route::get('/events/{event}/export-pdf', [ReportController::class, 'exportPdf'])->name('events.export-pdf');
+        Route::delete('/events/{event}', [EventApprovalController::class, 'destroy'])->name('events.destroy');
+
+        // Tata Kelola Ruang Rapat
+        Route::get('/rooms', [RoomController::class, 'index'])->name('rooms.index');
+        Route::post('/rooms', [RoomController::class, 'store'])->name('rooms.store');
+        Route::put('/rooms/{room}', [RoomController::class, 'update'])->name('rooms.update');
+        Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->name('rooms.destroy');
+        Route::post('/rooms/{room}/toggle-status', [RoomController::class, 'toggleStatus'])->name('rooms.toggle-status');
+
+        // Tata Kelola Akun Admin Tim Kerja (CRUD)
+        Route::get('/users', [SuperAdminUserController::class, 'index'])->name('users.index');
+        Route::post('/users', [SuperAdminUserController::class, 'store'])->name('users.store');
+        Route::put('/users/{user}', [SuperAdminUserController::class, 'update'])->name('users.update');
+        Route::delete('/users/{user}', [SuperAdminUserController::class, 'destroy'])->name('users.destroy');
 
         // Monitoring Audit Trail
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
-        // Pengaturan Pimpinan & Logo
+        // Pengaturan Sistem (Geofencing & Lokasi Kerja)
         Route::get('/config', [AppConfigController::class, 'index'])->name('config.index');
-        Route::post('/config/pimpinan', [AppConfigController::class, 'updatePimpinan'])->name('config.pimpinan');
-        Route::post('/config/logo', [AppConfigController::class, 'updateLogo'])->name('config.logo');
+        Route::post('/config/geofence', [AppConfigController::class, 'updateGeofenceSettings'])->name('config.geofence');
+        Route::post('/config/locations', [AppConfigController::class, 'storeLocation'])->name('config.locations.store');
+        Route::put('/config/locations/{location}', [AppConfigController::class, 'updateLocation'])->name('config.locations.update');
+        Route::delete('/config/locations/{location}', [AppConfigController::class, 'destroyLocation'])->name('config.locations.destroy');
+        Route::post('/config/locations/{location}/toggle', [AppConfigController::class, 'toggleLocation'])->name('config.locations.toggle');
+        Route::post('/config/test-coordinate', [AppConfigController::class, 'testCoordinate'])->name('config.test-coordinate');
     });
 
 // Modul Admin Tim Kerja
@@ -82,7 +105,17 @@ Route::middleware(['auth', 'role:ADMIN_TIM_KERJA,SUPER_ADMIN'])
         Route::delete('/events/{event}', [TimKerjaEventController::class, 'destroy'])->name('events.destroy');
 
         Route::get('/events/{event}/monitor', [AttendeeMonitorController::class, 'show'])->name('events.monitor');
+        Route::post('/events/{event}/attendees', [AttendeeMonitorController::class, 'store'])->name('events.attendees.store');
+        Route::put('/events/{event}/attendees/{attendee}', [AttendeeMonitorController::class, 'update'])->name('events.attendees.update');
+        Route::delete('/events/{event}/attendees/{attendee}', [AttendeeMonitorController::class, 'destroy'])->name('events.attendees.destroy');
         Route::get('/events/{event}/export', [AttendeeMonitorController::class, 'export'])->name('events.export');
         Route::get('/events/{event}/export-pdf', [AttendeeMonitorController::class, 'exportPdf'])->name('events.export-pdf');
         Route::post('/events/{event}/pimpinan', [TimKerjaEventController::class, 'updatePimpinan'])->name('events.pimpinan');
+
+        // Master Data Profil Penandatangan per Tim Kerja
+        Route::get('/signatories', [SignatoryController::class, 'index'])->name('signatories.index');
+        Route::post('/signatories', [SignatoryController::class, 'store'])->name('signatories.store');
+        Route::put('/signatories/{signatory}', [SignatoryController::class, 'update'])->name('signatories.update');
+        Route::delete('/signatories/{signatory}', [SignatoryController::class, 'destroy'])->name('signatories.destroy');
+        Route::post('/signatories/{signatory}/default', [SignatoryController::class, 'setDefault'])->name('signatories.default');
     });

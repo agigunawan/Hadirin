@@ -218,7 +218,9 @@ final class HadirInCoreTest extends TestCase
             'signature_data' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
         ]);
 
-        $response = $this->post(route('presensi.survey.store', [
+        $response = $this->withSession([
+            'presensi_verified_attendees' => [$attendee->id],
+        ])->post(route('presensi.survey.store', [
             'token' => $event->qr_token,
             'attendee' => $attendee->id,
         ]), [

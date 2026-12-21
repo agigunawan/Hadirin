@@ -42,6 +42,11 @@ final class User extends Authenticatable
         return $this->hasMany(Event::class, 'created_by');
     }
 
+    public function signatories(): HasMany
+    {
+        return $this->hasMany(Signatory::class);
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->role === UserRole::SUPER_ADMIN;

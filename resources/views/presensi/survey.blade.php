@@ -12,7 +12,17 @@
             Terima kasih Bapak/Ibu <span class="font-bold text-slate-700">{{ $attendee->full_name }}</span>. Mohon luangkan 10 detik untuk menilai kualitas pelaksanaan kegiatan ini.
         </p>
 
-        <form method="POST" action="{{ route('presensi.survey.store', ['token' => $token, 'attendee' => $attendee->id]) }}" class="mt-8 space-y-6 text-left" x-data="{ selectedRating: '{{ old('rating', 'SANGAT_BAIK') }}' }">
+        @if($errors->any())
+            <div class="mt-4 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs text-left">
+                <ul class="list-disc list-inside space-y-0.5">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('presensi.survey.store', ['token' => $token, 'attendee' => $attendee->id]) }}" class="mt-8 space-y-6 text-left" x-data="{ selectedRating: @js(old('rating', 'SANGAT_BAIK')) }">
             @csrf
 
             <div>
@@ -69,7 +79,7 @@
                           name="feedback" 
                           rows="3" 
                           placeholder="Tuliskan masukan untuk peningkatan kualitas acara selanjutnya..." 
-                          class="form-input text-xs rounded-2xl py-3"></textarea>
+                          class="form-input text-xs rounded-2xl py-3">{{ old('feedback') }}</textarea>
             </div>
 
             <button type="submit" class="w-full btn-primary py-4 text-base font-bold rounded-2xl shadow-xl shadow-brand-600/30">

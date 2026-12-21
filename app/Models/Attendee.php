@@ -31,6 +31,7 @@ final class Attendee extends Model
         'bank_account_no',
         'bank_account_name',
         'coordinates',
+        'swafoto_data',
         'signature_data',
         'created_at',
     ];

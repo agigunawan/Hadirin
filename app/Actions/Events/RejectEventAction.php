@@ -19,17 +19,23 @@ final class RejectEventAction
     public function execute(Event $event, string $rejectionNote, User $actor): Event
     {
         return DB::transaction(function () use ($event, $rejectionNote, $actor) {
-            $event->status = EventStatus::REJECTED;
-            $event->rejection_note = trim($rejectionNote);
-            $event->save();
+            $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedEvent->status !== EventStatus::PENDING) {
+                throw new \RuntimeException('Hanya agenda berstatus Menunggu Verifikasi yang dapat ditolak.');
+            }
+
+            $lockedEvent->status = EventStatus::REJECTED;
+            $lockedEvent->rejection_note = trim($rejectionNote);
+            $lockedEvent->save();
 
             $this->auditLogService->log(
                 action: 'REJECT_KEGIATAN',
-                detail: "Super Admin {$actor->name} menolak kegiatan '{$event->title}'. Catatan: {$event->rejection_note}",
+                detail: "Super Admin {$actor->name} menolak kegiatan '{$lockedEvent->title}'. Catatan: {$lockedEvent->rejection_note}",
                 username: $actor->username
             );
 
-            return $event;
+            return $lockedEvent;
         });
     }
 }

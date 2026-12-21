@@ -5,6 +5,20 @@
     rejectModal: false, 
     activeEventId: null, 
     eventTitle: '',
+    deleteModal: false,
+    deleteEventId: null,
+    deleteEventTitle: '',
+    deleteEventUnit: '',
+    deleteEventDate: '',
+    deleteEventAttendees: 0,
+    openDeleteModal(event) {
+        this.deleteEventId = event.id;
+        this.deleteEventTitle = event.title;
+        this.deleteEventUnit = event.work_unit || '-';
+        this.deleteEventDate = event.date || '-';
+        this.deleteEventAttendees = event.attendees_count || 0;
+        this.deleteModal = true;
+    },
     pimpinanModalOpen: false,
     pimpinanEventId: null,
     pimpinanEventTitle: '',
@@ -15,6 +29,22 @@
     existingSignature: '',
     isCanvasClean: true,
     pad: null,
+    selectedSignatoryId: '',
+    signatories: @js($signatories ?? []),
+
+    applySignatory(id) {
+        if (!id) return;
+        const picked = this.signatories.find(s => String(s.id) === String(id));
+        if (!picked) return;
+        this.pimpinanName = picked.name || '';
+        this.pimpinanNip = picked.nip || '';
+        this.pimpinanPosition = picked.position || '';
+        if (picked.signature_data) {
+            this.existingSignature = picked.signature_data;
+            if (this.pad) this.pad.clear();
+            this.isCanvasClean = true;
+        }
+    },
 
     openPimpinanModal(data) {
         this.pimpinanEventId = data.id;
@@ -24,6 +54,7 @@
         this.pimpinanPosition = data.position || '';
         this.pimpinanDateText = data.date_text || '';
         this.existingSignature = data.signature || '';
+        this.selectedSignatoryId = '';
         this.isCanvasClean = true;
         this.pimpinanModalOpen = true;
 
@@ -74,6 +105,7 @@
             <a href="{{ route('super-admin.events.index') }}" class="px-3 py-1.5 rounded-xl transition-all {{ empty($currentFilter) ? 'bg-white text-slate-900 shadow-xs' : 'hover:text-slate-900' }}">Semua</a>
             <a href="{{ route('super-admin.events.index', ['status' => 'PENDING']) }}" class="px-3 py-1.5 rounded-xl transition-all {{ $currentFilter === 'PENDING' ? 'bg-white text-amber-700 shadow-xs' : 'hover:text-slate-900' }}">Menunggu</a>
             <a href="{{ route('super-admin.events.index', ['status' => 'APPROVED']) }}" class="px-3 py-1.5 rounded-xl transition-all {{ $currentFilter === 'APPROVED' ? 'bg-white text-emerald-700 shadow-xs' : 'hover:text-slate-900' }}">Disetujui</a>
+            <a href="{{ route('super-admin.events.index', ['status' => 'REJECTED']) }}" class="px-3 py-1.5 rounded-xl transition-all {{ $currentFilter === 'REJECTED' ? 'bg-white text-rose-700 shadow-xs' : 'hover:text-slate-900' }}">Ditolak</a>
             <a href="{{ route('super-admin.events.index', ['status' => 'CLOSED']) }}" class="px-3 py-1.5 rounded-xl transition-all {{ $currentFilter === 'CLOSED' ? 'bg-white text-slate-900 shadow-xs' : 'hover:text-slate-900' }}">Selesai</a>
         </div>
     </div>
@@ -81,15 +113,15 @@
     <!-- Events List Card -->
     <div class="bg-white rounded-2xl md:rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto w-full">
-            <table class="w-full text-left text-xs min-w-[860px]">
+            <table class="w-full text-left text-xs table-auto">
                 <thead>
                     <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-400 uppercase tracking-wider text-[10px]">
-                        <th class="py-3 px-4 min-w-[200px]">Nama Kegiatan</th>
-                        <th class="py-3 px-3 min-w-[130px]">Ruangan & Jam</th>
-                        <th class="py-3 px-3 min-w-[130px]">Penyelenggara</th>
-                        <th class="py-3 px-3 min-w-[120px]">Status & Presensi</th>
-                        <th class="py-3 px-3 text-center min-w-[90px]">Tautan QR</th>
-                        <th class="py-3 px-4 text-right min-w-[180px]">Aksi Manajemen</th>
+                        <th class="py-3 px-4 w-[28%] min-w-[200px]">Nama Kegiatan</th>
+                        <th class="py-3 px-3 w-[16%] min-w-[130px]">Ruangan & Jam</th>
+                        <th class="py-3 px-3 w-[16%] min-w-[130px]">Penyelenggara</th>
+                        <th class="py-3 px-3 w-[12%] min-w-[110px]">Status & Presensi</th>
+                        <th class="py-3 px-3 text-center w-[10%] min-w-[90px]">Tautan QR</th>
+                        <th class="py-3 px-4 text-right w-[18%] min-w-[210px]">Aksi Manajemen</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -219,7 +251,7 @@
 
                                         <!-- Reject Trigger -->
                                         <button type="button" 
-                                                @click="rejectModal = true; activeEventId = '{{ $event->id }}'; eventTitle = '{{ addslashes($event->title) }}'"
+                                                @click="rejectModal = true; activeEventId = @js((string) $event->id); eventTitle = @js($event->title)"
                                                 class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 transition-colors">
                                             Tolak
                                         </button>
@@ -228,29 +260,29 @@
                                     <!-- SPJ Download Button (Excel) -->
                                     <a href="{{ route('super-admin.events.export', $event) }}" 
                                        title="Unduh Berkas Rekapitulasi SPJ Excel"
-                                       class="p-2 rounded-xl border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-slate-600 transition-colors">
+                                       class="p-2 rounded-xl border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-slate-600 transition-colors flex-shrink-0">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     </a>
 
                                     <!-- SPJ Download Button (PDF) -->
                                     <a href="{{ route('super-admin.events.export-pdf', $event) }}" 
                                        title="Unduh Berkas Rekapitulasi SPJ PDF"
-                                       class="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 text-slate-600 transition-colors">
+                                       class="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 text-slate-600 transition-colors flex-shrink-0">
                                         <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-6 4h4"/></svg>
                                     </a>
 
                                     @if(in_array($event->status->value, ['APPROVED', 'CLOSED']))
                                         <!-- Profil & Tanda Tangan Pimpinan Pengesahan (Gambar 1 & Gambar 2) -->
                                         <button type="button" 
-                                                @click="openPimpinanModal({
-                                                    id: '{{ $event->id }}',
-                                                    title: '{{ addslashes($event->title) }}',
-                                                    name: '{{ addslashes($event->pimpinan_name ?? '') }}',
-                                                    nip: '{{ addslashes($event->pimpinan_nip ?? '') }}',
-                                                    position: '{{ addslashes($event->pimpinan_position ?? ('Ketua ' . $event->work_unit)) }}',
-                                                    date_text: '{{ addslashes($event->pimpinan_date_text ?? ('Jakarta, ' . $event->event_date->translatedFormat('d F Y'))) }}',
-                                                    signature: '{{ $event->pimpinan_signature ? addslashes($event->pimpinan_signature) : '' }}'
-                                                })"
+                                                @click="openPimpinanModal(@js([
+                                                    'id' => (string) $event->id,
+                                                    'title' => $event->title,
+                                                    'name' => $event->pimpinan_name ?? '',
+                                                    'nip' => $event->pimpinan_nip ?? '',
+                                                    'position' => $event->pimpinan_position ?? ('Ketua ' . $event->work_unit),
+                                                    'date_text' => $event->pimpinan_date_text ?? ('Jakarta, ' . ($event->event_date?->translatedFormat('d F Y') ?? now()->translatedFormat('d F Y'))),
+                                                    'signature' => $event->pimpinan_signature ?? '',
+                                                ]))"
                                                 title="Profil & Tanda Tangan Pimpinan Pengesahan"
                                                 class="p-2 rounded-xl border {{ $event->pimpinan_signature ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'border-slate-200 hover:bg-slate-100 text-slate-600' }} transition-colors flex items-center justify-center relative group">
                                             <svg class="w-4 h-4 {{ $event->pimpinan_signature ? 'text-emerald-700' : 'text-slate-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -261,6 +293,20 @@
                                             @endif
                                         </button>
                                     @endif
+
+                                    <!-- Delete Button (Super Admin) -->
+                                    <button type="button" 
+                                            @click="openDeleteModal(@js([
+                                                'id' => (string) $event->id,
+                                                'title' => $event->title,
+                                                'work_unit' => $event->work_unit,
+                                                'attendees_count' => $event->attendees_count,
+                                                'date' => $event->event_date->translatedFormat('d F Y')
+                                            ]))"
+                                            title="Hapus Data Agenda Ini (Super Admin)"
+                                            class="p-2 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 hover:border-rose-300 text-rose-600 transition-colors">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -289,7 +335,7 @@
             <h3 class="text-base font-extrabold text-slate-900">Tolak Pengajuan Agenda</h3>
             <p class="text-xs text-slate-500 mt-1">Kegiatan: <span class="font-bold text-slate-700" x-text="eventTitle"></span></p>
 
-            <form :action="'/super-admin/events/' + activeEventId + '/reject'" method="POST" class="mt-4 space-y-4">
+            <form :action="'{{ url('super-admin/events') }}/' + activeEventId + '/reject'" method="POST" class="mt-4 space-y-4">
                 @csrf
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-700 mb-1.5">Alasan Penolakan <span class="text-rose-500">*</span></label>
@@ -304,6 +350,54 @@
                     <button type="button" @click="rejectModal = false" class="btn-secondary py-2 px-4 text-xs font-bold rounded-xl">Batal</button>
                     <button type="submit" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition-colors">Tolak Agenda</button>
                 </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal (Super Admin) -->
+    <div x-show="deleteModal" 
+         x-cloak 
+         @keydown.escape.window="deleteModal = false"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+         style="display: none;">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-7 shadow-2xl border border-slate-200" @click.away="deleteModal = false">
+            <div class="flex items-center gap-3.5 pb-4 border-b border-slate-100">
+                <div class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Hapus Agenda Kegiatan?</h3>
+                    <p class="text-xs text-slate-500">Konfirmasi penghapusan data rapat dinas</p>
+                </div>
+            </div>
+
+            <div class="py-4 space-y-3">
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    Apakah Anda yakin ingin menghapus agenda <strong class="text-slate-900 font-bold" x-text="deleteEventTitle"></strong>?
+                </p>
+
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                    <div class="text-[11px] text-slate-500">
+                        Penyelenggara: <strong class="text-slate-800" x-text="deleteEventUnit"></strong>
+                    </div>
+                    <div class="text-[11px] text-slate-500">
+                        Tanggal: <strong class="text-slate-800" x-text="deleteEventDate"></strong>
+                    </div>
+                    <div class="text-[11px] text-slate-500">
+                        Peserta: <strong class="text-slate-800" x-text="deleteEventAttendees + ' Terdaftar'"></strong>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] leading-relaxed">
+                    <strong>Peringatan:</strong> Menghapus kegiatan ini akan membatalkan alokasi ruangan dan menghapus seluruh riwayat presensi kehadiran peserta serta evaluasi kepuasan terkait secara permanen.
+                </div>
+            </div>
+
+            <form :action="'{{ url('super-admin/events') }}/' + deleteEventId" method="POST" class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                @csrf
+                @method('DELETE')
+                <button type="button" @click="deleteModal = false" class="btn-secondary py-2 px-4 text-xs font-bold rounded-xl">Batal</button>
+                <button type="submit" class="py-2 px-5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md shadow-rose-600/20 transition-colors">Ya, Hapus Kegiatan</button>
             </form>
         </div>
     </div>
@@ -331,8 +425,25 @@
                 </button>
             </div>
 
-            <form :action="'/super-admin/events/' + pimpinanEventId + '/pimpinan'" method="POST" @submit="submitPimpinanForm($event)" class="space-y-4">
+            <form :action="'{{ url('super-admin/events') }}/' + pimpinanEventId + '/pimpinan'" method="POST" @submit="submitPimpinanForm($event)" class="space-y-4">
                 @csrf
+
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                            Pilih dari Penandatangan Tersimpan
+                        </label>
+                        <a href="{{ route('admin-tim-kerja.signatories.index') }}" class="text-[11px] font-bold text-brand-700 hover:text-brand-800 whitespace-nowrap">
+                            Kelola Daftar &rarr;
+                        </a>
+                    </div>
+                    <select x-model="selectedSignatoryId" @change="applySignatory($event.target.value)" class="form-input py-2 px-3 text-xs rounded-xl w-full bg-white border-slate-300">
+                        <option value="">-- Pilih penandatangan atau isi manual --</option>
+                        <template x-for="sig in signatories" :key="sig.id">
+                            <option :value="sig.id" x-text="sig.name + ' — ' + sig.position + (sig.is_default ? ' (Default)' : '')"></option>
+                        </template>
+                    </select>
+                </div>
 
                 <!-- Grid Data Pimpinan & Titimangsa (2 Kolom Berdampingan) -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">

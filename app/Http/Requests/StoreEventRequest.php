@@ -6,7 +6,6 @@ namespace App\Http\Requests;
 
 use App\Models\Event;
 use App\Services\CollisionDetectionService;
-use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class StoreEventRequest extends FormRequest

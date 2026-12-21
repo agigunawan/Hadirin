@@ -34,10 +34,13 @@ final class AppConfigService
 
     public function getLogoUrl(): ?string
     {
-        $path = AppConfig::getValue(self::KEY_LOGO);
-        if ($path && Storage::disk('public')->exists($path)) {
+        $value = AppConfig::getValue(self::KEY_LOGO);
+        $path = is_array($value) ? ($value['path'] ?? null) : $value;
+
+        if (is_string($path) && $path !== '' && Storage::disk('public')->exists($path)) {
             return Storage::disk('public')->url($path);
         }
+
         return null;
     }
 }

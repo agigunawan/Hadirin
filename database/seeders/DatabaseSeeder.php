@@ -15,6 +15,7 @@ final class DatabaseSeeder extends Seeder
             UserSeeder::class,
             AppConfigSeeder::class,
             SampleEventSeeder::class,
+            WorkLocationSeeder::class,
         ]);
     }
 }

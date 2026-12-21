@@ -72,6 +72,7 @@ final class Event extends Model
         'phone' => ['enabled' => true, 'required' => true],
         'address' => ['enabled' => true, 'required' => true],
         'coordinates' => ['enabled' => false, 'required' => false],
+        'swafoto' => ['enabled' => false, 'required' => false],
         'transport' => ['enabled' => false, 'required' => false],
     ];
 

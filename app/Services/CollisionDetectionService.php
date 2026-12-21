@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Enums\EventStatus;
 use App\Models\Event;
-use Carbon\CarbonInterface;
 
 final class CollisionDetectionService
 {
@@ -20,11 +19,16 @@ final class CollisionDetectionService
         int $startMinutes,
         int $endMinutes,
         ?string $ignoreEventId = null,
+        bool $onlyApproved = false,
     ): bool {
+        $statuses = $onlyApproved
+            ? [EventStatus::APPROVED]
+            : [EventStatus::APPROVED, EventStatus::PENDING];
+
         return Event::query()
             ->where('room_id', $roomId)
             ->whereDate('event_date', $eventDate)
-            ->whereIn('status', [EventStatus::APPROVED, EventStatus::PENDING])
+            ->whereIn('status', $statuses)
             ->when($ignoreEventId, fn ($query) => $query->where('id', '!=', $ignoreEventId))
             ->where(function ($query) use ($startMinutes, $endMinutes) {
                 $query->where('start_minutes', '<', $endMinutes)

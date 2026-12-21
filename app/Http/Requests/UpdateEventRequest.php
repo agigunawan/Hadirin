@@ -26,18 +26,18 @@ final class UpdateEventRequest extends FormRequest
         if (is_array($rawConfigFields)) {
             $formattedConfigFields = [];
             foreach (Event::DEFAULT_FIELDS_CONFIG as $key => $default) {
-                $isWajib = false;
+                $isChecked = false;
                 if (isset($rawConfigFields[$key])) {
                     if (is_array($rawConfigFields[$key])) {
-                        $isWajib = filter_var($rawConfigFields[$key]['required'] ?? $rawConfigFields[$key]['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                        $isChecked = filter_var($rawConfigFields[$key]['enabled'] ?? $rawConfigFields[$key]['required'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     } else {
-                        $isWajib = filter_var($rawConfigFields[$key], FILTER_VALIDATE_BOOLEAN);
+                        $isChecked = filter_var($rawConfigFields[$key], FILTER_VALIDATE_BOOLEAN);
                     }
                 }
 
                 $formattedConfigFields[$key] = [
-                    'enabled' => true,
-                    'required' => $isWajib,
+                    'enabled' => $isChecked,
+                    'required' => $isChecked,
                 ];
             }
         }
@@ -58,10 +58,23 @@ final class UpdateEventRequest extends FormRequest
 
     public function rules(): array
     {
+        $event = $this->route('event');
+        $user = $this->user();
+        $eventDateRules = ['required', 'date'];
+
+        if (
+            $event instanceof Event
+            && $user !== null
+            && ! $user->isSuperAdmin()
+            && in_array($event->status->value, ['PENDING', 'REJECTED'], true)
+        ) {
+            $eventDateRules[] = 'after_or_equal:tomorrow';
+        }
+
         return [
             'title' => ['required', 'string', 'max:255'],
             'room_id' => ['required', 'uuid', 'exists:rooms,id'],
-            'event_date' => ['required', 'date'],
+            'event_date' => $eventDateRules,
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'start_minutes' => ['required', 'integer', 'min:0', 'max:1439'],

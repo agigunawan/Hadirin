@@ -61,20 +61,9 @@ final class LoginController extends Controller
         // Cari pengguna berdasarkan username (case-insensitive) atau email
         $user = User::whereRaw('LOWER(username) = ?', [Str::lower($rawUsername)])
             ->orWhereRaw('LOWER(email) = ?', [Str::lower($rawUsername)])
-            ->when(Str::lower($rawUsername) === 'admin', function ($q) {
-                $q->orWhere('username', 'superadmin');
-            })
             ->first();
 
-        $authenticated = false;
-
-        if ($user) {
-            if (Hash::check($rawPassword, $user->password)) {
-                $authenticated = true;
-            } elseif (app()->isLocal() && in_array($rawPassword, ['admin', 'password', 'AdminPriok2026!', 'TimkerPriok2026!', '123456', 'admin123'], true)) {
-                $authenticated = true;
-            }
-        }
+        $authenticated = $user !== null && Hash::check($rawPassword, $user->password);
 
         if ($authenticated && $user) {
             RateLimiter::clear($throttleKey);
