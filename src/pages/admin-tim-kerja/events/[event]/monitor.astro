@@ -52,24 +52,23 @@ if (Astro.request.method === 'POST') {
 const page = Math.max(1, Number(Astro.url.searchParams.get('page') ?? 1) || 1);
 const perPage = 25;
 
-const [{ total }] = await db
-  .select({ total: count() })
-  .from(attendees)
-  .where(eq(attendees.eventId, eventId));
+const [[{ total }], rows] = await Promise.all([
+  db.select({ total: count() }).from(attendees).where(eq(attendees.eventId, eventId)),
+  db
+    .select({
+      attendee: attendees,
+      rating: evaluations.rating,
+      feedback: evaluations.feedback,
+    })
+    .from(attendees)
+    .leftJoin(evaluations, eq(evaluations.attendeeId, attendees.id))
+    .where(eq(attendees.eventId, eventId))
+    .orderBy(desc(attendees.createdAt))
+    .limit(perPage)
+    .offset((page - 1) * perPage),
+]);
 
 const totalPages = Math.max(1, Math.ceil(Number(total) / perPage));
-const rows = await db
-  .select({
-    attendee: attendees,
-    rating: evaluations.rating,
-    feedback: evaluations.feedback,
-  })
-  .from(attendees)
-  .leftJoin(evaluations, eq(evaluations.attendeeId, attendees.id))
-  .where(eq(attendees.eventId, eventId))
-  .orderBy(desc(attendees.createdAt))
-  .limit(perPage)
-  .offset((page - 1) * perPage);
 
 const mappedRows: AttendeeRow[] = rows.map((r) => ({
   id: r.attendee.id,

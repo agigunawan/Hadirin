@@ -8,6 +8,10 @@ const deployTarget = process.env.DEPLOY_TARGET === 'node' ? 'node' : 'vercel';
 
 export default defineConfig({
   output: 'server',
+  prefetch: {
+    prefetchAll: true,
+    defaultStrategy: 'hover',
+  },
   adapter:
     deployTarget === 'node'
       ? node({ mode: 'standalone' })

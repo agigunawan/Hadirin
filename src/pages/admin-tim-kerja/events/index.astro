@@ -67,28 +67,42 @@ if (search) {
 
 const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-const [{ total }] = await db
-  .select({ total: count() })
-  .from(events)
-  .leftJoin(rooms, eq(events.roomId, rooms.id))
-  .where(whereClause);
+const [[{ total }], rows, workUnitRows, userSignatories] = await Promise.all([
+  db
+    .select({ total: count() })
+    .from(events)
+    .leftJoin(rooms, eq(events.roomId, rooms.id))
+    .where(whereClause),
+  db
+    .select({
+      event: events,
+      roomName: rooms.name,
+      attendeeCount: count(attendees.id),
+    })
+    .from(events)
+    .leftJoin(rooms, eq(events.roomId, rooms.id))
+    .leftJoin(attendees, eq(attendees.eventId, events.id))
+    .where(whereClause)
+    .groupBy(events.id, rooms.name)
+    .orderBy(desc(events.eventDate), asc(events.startMinutes))
+    .limit(perPage)
+    .offset((page - 1) * perPage),
+  isSuperAdmin ? db.selectDistinct({ workUnit: events.workUnit }).from(events) : Promise.resolve([]),
+  db
+    .select({
+      id: signatories.id,
+      name: signatories.name,
+      nip: signatories.nip,
+      position: signatories.position,
+      signatureData: signatories.signatureData,
+      isDefault: signatories.isDefault,
+    })
+    .from(signatories)
+    .where(isSuperAdmin ? undefined : eq(signatories.userId, user.id))
+    .orderBy(desc(signatories.isDefault), asc(signatories.name)),
+]);
 
 const totalPages = Math.max(1, Math.ceil(Number(total) / perPage));
-const rows = await db
-  .select({
-    event: events,
-    roomName: rooms.name,
-    attendeeCount: count(attendees.id),
-  })
-  .from(events)
-  .leftJoin(rooms, eq(events.roomId, rooms.id))
-  .leftJoin(attendees, eq(attendees.eventId, events.id))
-  .where(whereClause)
-  .groupBy(events.id, rooms.name)
-  .orderBy(desc(events.eventDate), asc(events.startMinutes))
-  .limit(perPage)
-  .offset((page - 1) * perPage);
-
 const mappedEvents: TimKerjaEventRow[] = rows.map((r) => ({
   id: r.event.id,
   title: r.event.title,
@@ -106,23 +120,6 @@ const mappedEvents: TimKerjaEventRow[] = rows.map((r) => ({
   pimpinanDateText: r.event.pimpinanDateText,
   pimpinanSignature: r.event.pimpinanSignature,
 }));
-
-const workUnitRows = isSuperAdmin
-  ? await db.selectDistinct({ workUnit: events.workUnit }).from(events)
-  : [];
-
-const userSignatories = await db
-  .select({
-    id: signatories.id,
-    name: signatories.name,
-    nip: signatories.nip,
-    position: signatories.position,
-    signatureData: signatories.signatureData,
-    isDefault: signatories.isDefault,
-  })
-  .from(signatories)
-  .where(isSuperAdmin ? undefined : eq(signatories.userId, user.id))
-  .orderBy(desc(signatories.isDefault), asc(signatories.name));
 ---
 
 <AppLayout title="Daftar Kegiatan">

@@ -265,6 +265,7 @@ export function TimKerjaEventsManager({
 
                         <a
                           href={`/api/events/${encodeURIComponent(ev.id)}/export-excel`}
+                          data-astro-reload
                           className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 text-xs font-semibold hover:bg-emerald-100"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -273,6 +274,7 @@ export function TimKerjaEventsManager({
 
                         <a
                           href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
+                          data-astro-reload
                           className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 text-xs font-semibold hover:bg-rose-100"
                         >
                           <FileText className="w-3.5 h-3.5" />

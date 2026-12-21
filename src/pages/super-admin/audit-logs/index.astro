@@ -19,18 +19,20 @@ if (actionFilter) {
 }
 
 const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-const [{ total }] = await db.select({ total: count() }).from(auditLogs).where(whereClause);
+
+const [[{ total }], logs, actionRows] = await Promise.all([
+  db.select({ total: count() }).from(auditLogs).where(whereClause),
+  db
+    .select()
+    .from(auditLogs)
+    .where(whereClause)
+    .orderBy(desc(auditLogs.timestamp))
+    .limit(perPage)
+    .offset((page - 1) * perPage),
+  db.selectDistinct({ action: auditLogs.action }).from(auditLogs),
+]);
+
 const totalPages = Math.max(1, Math.ceil(Number(total) / perPage));
-
-const logs = await db
-  .select()
-  .from(auditLogs)
-  .where(whereClause)
-  .orderBy(desc(auditLogs.timestamp))
-  .limit(perPage)
-  .offset((page - 1) * perPage);
-
-const actionRows = await db.selectDistinct({ action: auditLogs.action }).from(auditLogs);
 const actions = actionRows.map((a) => a.action);
 
 const buildPageUrl = (target: number) => {

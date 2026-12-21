@@ -27,8 +27,11 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const geofence = await getGeofenceConfig();
-const rows = await db.select().from(workLocations).orderBy(asc(workLocations.name));
+const [geofence, rows] = await Promise.all([
+  getGeofenceConfig(),
+  db.select().from(workLocations).orderBy(asc(workLocations.name)),
+]);
+
 const mapped: WorkLocationRow[] = rows.map((r) => ({
   id: r.id,
   name: r.name,

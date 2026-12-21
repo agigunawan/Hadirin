@@ -175,6 +175,7 @@ export function AttendeeMonitorManager({
           )}
           <a
             href={`/api/events/${encodeURIComponent(event.id)}/export-excel`}
+            data-astro-reload
             className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold hover:bg-emerald-100"
           >
             <Download className="w-4 h-4" />
@@ -182,6 +183,7 @@ export function AttendeeMonitorManager({
           </a>
           <a
             href={`/api/events/${encodeURIComponent(event.id)}/export-pdf`}
+            data-astro-reload
             className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100"
           >
             <FileText className="w-4 h-4" />

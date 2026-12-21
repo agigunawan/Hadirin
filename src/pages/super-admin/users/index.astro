@@ -40,16 +40,28 @@ if (search) {
   );
 }
 
-const rows = await db
-  .select({
-    user: users,
-    eventsCount: count(events.id),
-  })
-  .from(users)
-  .leftJoin(events, eq(events.createdBy, users.id))
-  .where(and(...conditions))
-  .groupBy(users.id)
-  .orderBy(asc(users.name));
+const [rows, unitRows, [{ totalUsers }], [{ totalEventsByTimKerja }]] = await Promise.all([
+  db
+    .select({
+      user: users,
+      eventsCount: count(events.id),
+    })
+    .from(users)
+    .leftJoin(events, eq(events.createdBy, users.id))
+    .where(and(...conditions))
+    .groupBy(users.id)
+    .orderBy(asc(users.name)),
+  db
+    .selectDistinct({ workUnit: users.workUnit })
+    .from(users)
+    .where(eq(users.role, 'ADMIN_TIM_KERJA')),
+  db.select({ totalUsers: count() }).from(users).where(eq(users.role, 'ADMIN_TIM_KERJA')),
+  db
+    .select({ totalEventsByTimKerja: count() })
+    .from(events)
+    .innerJoin(users, eq(events.createdBy, users.id))
+    .where(eq(users.role, 'ADMIN_TIM_KERJA')),
+]);
 
 const mapped: TimKerjaUserRow[] = rows.map((r) => ({
   id: r.user.id,
@@ -60,24 +72,9 @@ const mapped: TimKerjaUserRow[] = rows.map((r) => ({
   eventsCount: Number(r.eventsCount),
 }));
 
-const unitRows = await db
-  .selectDistinct({ workUnit: users.workUnit })
-  .from(users)
-  .where(eq(users.role, 'ADMIN_TIM_KERJA'));
 const distinctUnits = unitRows
   .map((u) => u.workUnit)
   .filter((u): u is string => Boolean(u));
-
-const [{ totalUsers }] = await db
-  .select({ totalUsers: count() })
-  .from(users)
-  .where(eq(users.role, 'ADMIN_TIM_KERJA'));
-
-const [{ totalEventsByTimKerja }] = await db
-  .select({ totalEventsByTimKerja: count() })
-  .from(events)
-  .innerJoin(users, eq(events.createdBy, users.id))
-  .where(eq(users.role, 'ADMIN_TIM_KERJA'));
 ---
 
 <AppLayout title="Akun Tim Kerja">

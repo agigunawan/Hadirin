@@ -1,4 +1,5 @@
 ---
+import { ClientRouter } from 'astro:transitions';
 import '@/styles/global.css';
 
 interface Props {
@@ -19,8 +20,35 @@ const {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.ico" />
     <title>{title}</title>
+    <ClientRouter />
   </head>
   <body class={bodyClass}>
+    <div
+      id="nav-progress"
+      class="fixed top-0 left-0 right-0 h-0.5 bg-emerald-500 z-[9999] origin-left scale-x-0 opacity-0 transition-transform duration-200 pointer-events-none"
+    />
     <slot />
+    <script>
+      let timer: number | undefined;
+      document.addEventListener('astro:before-preparation', () => {
+        const bar = document.getElementById('nav-progress');
+        if (!bar) return;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          bar.style.opacity = '1';
+          bar.style.transform = 'scaleX(0.7)';
+        }, 80);
+      });
+      document.addEventListener('astro:after-swap', () => {
+        const bar = document.getElementById('nav-progress');
+        window.clearTimeout(timer);
+        if (!bar) return;
+        bar.style.transform = 'scaleX(1)';
+        window.setTimeout(() => {
+          bar.style.opacity = '0';
+          bar.style.transform = 'scaleX(0)';
+        }, 120);
+      });
+    </script>
   </body>
 </html>

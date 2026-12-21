@@ -26,17 +26,26 @@ if (Astro.request.method === 'POST') {
 const search = (Astro.url.searchParams.get('search') ?? '').trim();
 const today = getTodayDateString();
 
-const rows = await db
-  .select({
-    room: rooms,
-    eventsCount: count(events.id),
-    todayEventsCount: sql<number>`COALESCE(SUM(CASE WHEN ${events.eventDate} = ${today} THEN 1 ELSE 0 END), 0)`,
-  })
-  .from(rooms)
-  .leftJoin(events, eq(events.roomId, rooms.id))
-  .where(search ? like(rooms.name, `%${search}%`) : undefined)
-  .groupBy(rooms.id)
-  .orderBy(asc(rooms.name));
+const [rows, [{ totalRooms, totalCapacity }], [{ totalEvents }]] = await Promise.all([
+  db
+    .select({
+      room: rooms,
+      eventsCount: count(events.id),
+      todayEventsCount: sql<number>`COALESCE(SUM(CASE WHEN ${events.eventDate} = ${today} THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(rooms)
+    .leftJoin(events, eq(events.roomId, rooms.id))
+    .where(search ? like(rooms.name, `%${search}%`) : undefined)
+    .groupBy(rooms.id)
+    .orderBy(asc(rooms.name)),
+  db
+    .select({
+      totalRooms: count(),
+      totalCapacity: sql<number>`COALESCE(SUM(${rooms.capacity}), 0)`,
+    })
+    .from(rooms),
+  db.select({ totalEvents: count() }).from(events),
+]);
 
 const mapped: RoomRow[] = rows.map((r) => ({
   id: r.room.id,
@@ -46,14 +55,6 @@ const mapped: RoomRow[] = rows.map((r) => ({
   eventsCount: Number(r.eventsCount),
   todayEventsCount: Number(r.todayEventsCount),
 }));
-
-const [{ totalRooms, totalCapacity }] = await db
-  .select({
-    totalRooms: count(),
-    totalCapacity: sql<number>`COALESCE(SUM(${rooms.capacity}), 0)`,
-  })
-  .from(rooms);
-const [{ totalEvents }] = await db.select({ totalEvents: count() }).from(events);
 ---
 
 <AppLayout title="Ruang Rapat">
