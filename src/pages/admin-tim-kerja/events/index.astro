@@ -1,0 +1,139 @@
+---
+import { and, asc, count, desc, eq, like, or } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { TimKerjaEventsManager, type TimKerjaEventRow } from '@/components/TimKerjaEventsManager';
+import { db } from '@/db';
+import { attendees, events, rooms, signatories } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import type { EventStatus } from '@/lib/enums';
+import { getClientIp } from '@/lib/request';
+import { minutesToTime } from '@/lib/time';
+
+const user = Astro.locals.user!;
+const isSuperAdmin = user.role === 'SUPER_ADMIN';
+
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  if (formData.get('_action') === 'delete') {
+    const eventId = String(formData.get('event_id') ?? '');
+    const target = await db.query.events.findFirst({ where: eq(events.id, eventId) });
+    if (!target) {
+      return Astro.redirect('/admin-tim-kerja/events?error=Kegiatan+tidak+ditemukan');
+    }
+    if (target.createdBy !== user.id && !isSuperAdmin) {
+      return new Response('Forbidden', { status: 403 });
+    }
+    if (!isSuperAdmin && target.status !== 'PENDING' && target.status !== 'REJECTED') {
+      return Astro.redirect(
+        '/admin-tim-kerja/events?error=Kegiatan+yang+sudah+disetujui+hanya+dapat+dihapus+oleh+Super+Admin.'
+      );
+    }
+
+    await db.delete(events).where(eq(events.id, target.id));
+    await logAudit({
+      action: 'DELETE_KEGIATAN',
+      detail: `${isSuperAdmin ? 'Super Admin' : 'Admin Tim Kerja'} ${user.name} menghapus kegiatan '${target.title}' (${target.workUnit})`,
+      username: user.username,
+      ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+    });
+
+    return Astro.redirect(
+      `/admin-tim-kerja/events?success=${encodeURIComponent(`Kegiatan '${target.title}' berhasil dihapus.`)}`
+    );
+  }
+}
+
+const search = (Astro.url.searchParams.get('search') ?? '').trim();
+const statusFilter = (Astro.url.searchParams.get('status') ?? '').trim();
+const workUnitFilter = (Astro.url.searchParams.get('work_unit') ?? '').trim();
+const page = Math.max(1, Number(Astro.url.searchParams.get('page') ?? 1) || 1);
+const perPage = 15;
+
+const conditions = [];
+if (!isSuperAdmin) {
+  conditions.push(eq(events.createdBy, user.id));
+} else if (workUnitFilter) {
+  conditions.push(eq(events.workUnit, workUnitFilter));
+}
+if (statusFilter) {
+  conditions.push(eq(events.status, statusFilter));
+}
+if (search) {
+  const pattern = `%${search}%`;
+  conditions.push(
+    or(like(events.title, pattern), like(events.workUnit, pattern), like(rooms.name, pattern))
+  );
+}
+
+const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+const [{ total }] = await db
+  .select({ total: count() })
+  .from(events)
+  .leftJoin(rooms, eq(events.roomId, rooms.id))
+  .where(whereClause);
+
+const totalPages = Math.max(1, Math.ceil(Number(total) / perPage));
+const rows = await db
+  .select({
+    event: events,
+    roomName: rooms.name,
+    attendeeCount: count(attendees.id),
+  })
+  .from(events)
+  .leftJoin(rooms, eq(events.roomId, rooms.id))
+  .leftJoin(attendees, eq(attendees.eventId, events.id))
+  .where(whereClause)
+  .groupBy(events.id, rooms.name)
+  .orderBy(desc(events.eventDate), asc(events.startMinutes))
+  .limit(perPage)
+  .offset((page - 1) * perPage);
+
+const mappedEvents: TimKerjaEventRow[] = rows.map((r) => ({
+  id: r.event.id,
+  title: r.event.title,
+  roomName: r.roomName ?? '-',
+  eventDate: r.event.eventDate,
+  timeRange: `${minutesToTime(r.event.startMinutes)} - ${minutesToTime(r.event.endMinutes)} WIB`,
+  workUnit: r.event.workUnit,
+  status: r.event.status as EventStatus,
+  rejectionNote: r.event.rejectionNote,
+  qrToken: r.event.qrToken,
+  attendeeCount: Number(r.attendeeCount),
+  pimpinanName: r.event.pimpinanName,
+  pimpinanNip: r.event.pimpinanNip,
+  pimpinanPosition: r.event.pimpinanPosition,
+  pimpinanDateText: r.event.pimpinanDateText,
+  pimpinanSignature: r.event.pimpinanSignature,
+}));
+
+const workUnitRows = isSuperAdmin
+  ? await db.selectDistinct({ workUnit: events.workUnit }).from(events)
+  : [];
+
+const userSignatories = await db
+  .select({
+    id: signatories.id,
+    name: signatories.name,
+    nip: signatories.nip,
+    position: signatories.position,
+    signatureData: signatories.signatureData,
+    isDefault: signatories.isDefault,
+  })
+  .from(signatories)
+  .where(isSuperAdmin ? undefined : eq(signatories.userId, user.id))
+  .orderBy(desc(signatories.isDefault), asc(signatories.name));
+---
+
+<AppLayout title="Daftar Kegiatan">
+  <TimKerjaEventsManager
+    client:load
+    events={mappedEvents}
+    signatories={userSignatories}
+    isSuperAdmin={isSuperAdmin}
+    workUnits={workUnitRows.map((w) => w.workUnit).filter(Boolean)}
+    filters={{ search, status: statusFilter, workUnit: workUnitFilter }}
+    page={page}
+    totalPages={totalPages}
+  />
+</AppLayout>

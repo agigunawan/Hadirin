@@ -1,0 +1,95 @@
+---
+import { and, asc, count, eq, like, or } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { SuperAdminUsersManager, type TimKerjaUserRow } from '@/components/SuperAdminUsersManager';
+import { db } from '@/db';
+import { events, users } from '@/db/schema';
+import { getClientIp } from '@/lib/request';
+import { handleAdminUserAction } from '@/lib/services/super-admin';
+
+const currentUser = Astro.locals.user!;
+
+if (Astro.request.method === 'POST') {
+  const outcome = await handleAdminUserAction({
+    formData: await Astro.request.formData(),
+    actor: currentUser,
+    ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+  });
+  if (outcome) {
+    if (outcome.status === 403) return new Response(outcome.message, { status: 403 });
+    return Astro.redirect(
+      `/super-admin/users?${outcome.kind}=${encodeURIComponent(outcome.message)}`
+    );
+  }
+}
+
+const search = (Astro.url.searchParams.get('search') ?? '').trim();
+const workUnitFilter = (Astro.url.searchParams.get('work_unit') ?? '').trim();
+
+const conditions = [eq(users.role, 'ADMIN_TIM_KERJA')];
+if (workUnitFilter) conditions.push(eq(users.workUnit, workUnitFilter));
+if (search) {
+  const pattern = `%${search}%`;
+  conditions.push(
+    or(
+      like(users.name, pattern),
+      like(users.username, pattern),
+      like(users.email, pattern),
+      like(users.workUnit, pattern)
+    )!
+  );
+}
+
+const rows = await db
+  .select({
+    user: users,
+    eventsCount: count(events.id),
+  })
+  .from(users)
+  .leftJoin(events, eq(events.createdBy, users.id))
+  .where(and(...conditions))
+  .groupBy(users.id)
+  .orderBy(asc(users.name));
+
+const mapped: TimKerjaUserRow[] = rows.map((r) => ({
+  id: r.user.id,
+  name: r.user.name,
+  username: r.user.username,
+  email: r.user.email,
+  workUnit: r.user.workUnit,
+  eventsCount: Number(r.eventsCount),
+}));
+
+const unitRows = await db
+  .selectDistinct({ workUnit: users.workUnit })
+  .from(users)
+  .where(eq(users.role, 'ADMIN_TIM_KERJA'));
+const distinctUnits = unitRows
+  .map((u) => u.workUnit)
+  .filter((u): u is string => Boolean(u));
+
+const [{ totalUsers }] = await db
+  .select({ totalUsers: count() })
+  .from(users)
+  .where(eq(users.role, 'ADMIN_TIM_KERJA'));
+
+const [{ totalEventsByTimKerja }] = await db
+  .select({ totalEventsByTimKerja: count() })
+  .from(events)
+  .innerJoin(users, eq(events.createdBy, users.id))
+  .where(eq(users.role, 'ADMIN_TIM_KERJA'));
+---
+
+<AppLayout title="Akun Tim Kerja">
+  <SuperAdminUsersManager
+    client:load
+    users={mapped}
+    distinctUnits={distinctUnits}
+    filters={{ search, workUnit: workUnitFilter }}
+    stats={{
+      totalUsers: Number(totalUsers),
+      totalUnits: distinctUnits.length,
+      totalEventsByTimKerja: Number(totalEventsByTimKerja),
+    }}
+  />
+</AppLayout>

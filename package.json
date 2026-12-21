@@ -1,21 +1,51 @@
 {
-    "private": true,
-    "type": "module",
-    "scripts": {
-        "dev": "vite",
-        "build": "vite build"
-    },
-    "devDependencies": {
-        "autoprefixer": "^10.6.1",
-        "axios": "^1.6.4",
-        "laravel-vite-plugin": "^1.0",
-        "postcss": "^8.5.30",
-        "tailwindcss": "^3.4.19",
-        "vite": "^5.0"
-    },
-    "dependencies": {
-        "@alpinejs/collapse": "^3.17.4",
-        "alpinejs": "^3.17.4",
-        "signature_pad": "^5.1.4"
-    }
+  "name": "hadirin",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "build:node": "node -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, ['./node_modules/astro/bin/astro.mjs', 'build'], { stdio: 'inherit', env: { ...process.env, DEPLOY_TARGET: 'node' } }); process.exit(r.status ?? 1);\"",
+    "start:node": "node ./dist/server/entry.mjs",
+    "preview": "astro preview",
+    "astro": "astro",
+    "admin:reset": "tsx src/db/reset-admin.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push"
+  },
+  "dependencies": {
+    "@astrojs/node": "latest",
+    "@astrojs/react": "latest",
+    "@astrojs/vercel": "latest",
+    "@tailwindcss/vite": "latest",
+    "astro": "latest",
+    "bcryptjs": "latest",
+    "class-variance-authority": "latest",
+    "clsx": "latest",
+    "cn": "^0.5.2",
+    "drizzle-orm": "latest",
+    "exceljs": "latest",
+    "jose": "latest",
+    "lucide-react": "latest",
+    "mysql2": "latest",
+    "pdfmake": "latest",
+    "radix-ui": "^1.9.1",
+    "react": "latest",
+    "react-dom": "latest",
+    "signature_pad": "^5.1.4",
+    "tailwind-merge": "latest",
+    "tailwindcss": "latest",
+    "uqr": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "latest",
+    "@types/pdfmake": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "drizzle-kit": "latest",
+    "tsx": "latest",
+    "typescript": "latest"
+  }
 }

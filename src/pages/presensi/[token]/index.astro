@@ -1,0 +1,141 @@
+---
+import { and, eq } from 'drizzle-orm';
+import GuestLayout from '@/layouts/GuestLayout.astro';
+import { PresensiForm } from '@/components/PresensiForm';
+import { db } from '@/db';
+import { events, rooms, workLocations } from '@/db/schema';
+import { addVerifiedAttendeeCookie } from '@/lib/auth';
+import { resolveConfigFields } from '@/lib/config-fields';
+import { EVENT_STATUS_LABELS, type EventStatus } from '@/lib/enums';
+import { getGeofenceConfig } from '@/lib/geofence';
+import { getClientIp } from '@/lib/request';
+import { submitPresensiAttendance } from '@/lib/services/presensi';
+import { minutesToTime } from '@/lib/time';
+
+const token = Astro.params.token ?? '';
+const found = await db
+  .select({
+    event: events,
+    roomName: rooms.name,
+  })
+  .from(events)
+  .leftJoin(rooms, eq(events.roomId, rooms.id))
+  .where(eq(events.qrToken, token))
+  .limit(1);
+
+const record = found[0];
+const state: 'invalid' | 'closed' | 'open' = !record
+  ? 'invalid'
+  : record.event.status !== 'APPROVED'
+    ? 'closed'
+    : 'open';
+
+let errors: string[] = [];
+let oldValues: Record<string, string> = {};
+let isGeofenceEnforced = false;
+let isGeofenceStrictMode = false;
+let defaultOfficeCoords: string | null = null;
+const configFields = record
+  ? resolveConfigFields(record.event.configFields)
+  : resolveConfigFields(null);
+
+if (record && state === 'open') {
+  const geoConfig = await getGeofenceConfig();
+  isGeofenceEnforced = Boolean(geoConfig.is_enabled && geoConfig.enforce_restriction);
+  isGeofenceStrictMode = Boolean(geoConfig.strict_mode);
+
+  if (!isGeofenceEnforced) {
+    const officeLoc = await db.query.workLocations.findFirst({
+      where: and(eq(workLocations.isActive, true), eq(workLocations.type, 'KANTOR_INDUK')),
+    });
+    if (officeLoc) {
+      defaultOfficeCoords = `${officeLoc.latitude}, ${officeLoc.longitude}`;
+    }
+  }
+
+  if (Astro.request.method === 'POST') {
+    const result = await submitPresensiAttendance({
+      eventId: record.event.id,
+      eventTitle: record.event.title,
+      configFields,
+      formData: await Astro.request.formData(),
+      ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+    });
+
+    if (result.ok && result.attendeeId) {
+      await addVerifiedAttendeeCookie(Astro.cookies, result.attendeeId);
+      return Astro.redirect(
+        `/presensi/${encodeURIComponent(token)}/survey/${result.attendeeId}`
+      );
+    }
+
+    errors = result.errors;
+    oldValues = result.oldValues;
+  }
+}
+
+const formattedDate = record
+  ? new Date(`${record.event.eventDate}T00:00:00`).toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })
+  : '';
+const formattedTime = record
+  ? `${minutesToTime(record.event.startMinutes)} - ${minutesToTime(record.event.endMinutes)} WIB`
+  : '';
+---
+
+<GuestLayout title={record ? record.event.title : 'Tautan Tidak Valid'}>
+  {state === 'invalid' && (
+    <div class="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-200/80 text-center">
+      <h2 class="text-xl font-extrabold text-slate-900">Tautan Tidak Valid</h2>
+      <p class="text-xs text-slate-500 mt-2">
+        Kode QR atau tautan presensi yang Anda akses tidak terdaftar di sistem.
+      </p>
+      <div class="mt-6">
+        <a
+          href="/login"
+          class="inline-flex items-center justify-center px-6 py-3 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+        >
+          Menuju Halaman Login
+        </a>
+      </div>
+    </div>
+  )}
+
+  {state === 'closed' && record && (
+    <div class="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-200/80 text-center">
+      <h2 class="text-xl font-extrabold text-slate-900">Sesi Presensi Ditutup</h2>
+      <p class="text-xs text-slate-500 mt-2">
+        Sesi daftar hadir untuk kegiatan ini berstatus{' '}
+        <strong>{EVENT_STATUS_LABELS[record.event.status as EventStatus] ?? record.event.status}</strong>.
+      </p>
+      <div class="mt-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left">
+        <div class="text-xs font-bold text-slate-800">{record.event.title}</div>
+        <div class="text-[11px] text-slate-500 mt-1">
+          {formattedDate} • {formattedTime}
+        </div>
+      </div>
+    </div>
+  )}
+
+  {state === 'open' && record && (
+    <PresensiForm
+      client:load
+      token={token}
+      eventTitle={record.event.title}
+      roomName={record.roomName ?? '-'}
+      formattedDate={formattedDate}
+      formattedTime={formattedTime}
+      workUnit={record.event.workUnit}
+      configFields={configFields}
+      isGeofenceEnforced={isGeofenceEnforced}
+      isGeofenceStrictMode={isGeofenceStrictMode}
+      defaultOfficeCoords={defaultOfficeCoords}
+      errors={errors}
+      oldValues={oldValues}
+    />
+  )}
+</GuestLayout>

@@ -1,0 +1,101 @@
+---
+import crypto from 'node:crypto';
+import { asc, eq } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { EventForm } from '@/components/EventForm';
+import { db } from '@/db';
+import { events, rooms } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { DEFAULT_FIELDS_CONFIG } from '@/lib/config-fields';
+import { parseEventFormData, validateEventInput } from '@/lib/event-validation';
+import { getClientIp } from '@/lib/request';
+import { getTomorrowDateString } from '@/lib/time';
+
+const user = Astro.locals.user!;
+const activeRooms = await db
+  .select({ id: rooms.id, name: rooms.name, capacity: rooms.capacity })
+  .from(rooms)
+  .where(eq(rooms.isActive, true))
+  .orderBy(asc(rooms.name));
+
+const tomorrow = getTomorrowDateString();
+let errors: string[] = [];
+let initialValues = {
+  title: '',
+  roomId: activeRooms[0]?.id ?? '',
+  eventDate: tomorrow,
+  startTime: '09:00',
+  endTime: '12:00',
+  workUnit: user.workUnit ?? '',
+  configFields: structuredClone(DEFAULT_FIELDS_CONFIG),
+};
+
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  const parsed = parseEventFormData(formData);
+  initialValues = {
+    title: parsed.title,
+    roomId: parsed.roomId,
+    eventDate: parsed.eventDate,
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    workUnit: parsed.workUnit,
+    configFields: parsed.configFields,
+  };
+
+  errors = await validateEventInput(parsed, { enforceTomorrow: true });
+
+  if (errors.length === 0) {
+    await db.insert(events).values({
+      id: crypto.randomUUID(),
+      title: parsed.title,
+      roomId: parsed.roomId,
+      eventDate: parsed.eventDate,
+      startMinutes: parsed.startMinutes,
+      endMinutes: parsed.endMinutes,
+      workUnit: parsed.workUnit,
+      status: 'PENDING',
+      qrToken: crypto.randomUUID(),
+      configFields: parsed.configFields,
+      createdBy: user.id,
+    });
+
+    await logAudit({
+      action: 'SUBMIT_PENGALOKASIAN_KEGIATAN',
+      detail: `Admin Tim Kerja ${user.name} mengajukan kegiatan baru '${parsed.title}' untuk tanggal ${parsed.eventDate}`,
+      username: user.username,
+      ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+    });
+
+    return Astro.redirect(
+      '/admin-tim-kerja/events?success=' +
+        encodeURIComponent(
+          'Permohonan kegiatan berhasil diajukan dan sedang menunggu verifikasi Super Admin.'
+        )
+    );
+  }
+}
+---
+
+<AppLayout title="Ajukan Kegiatan Baru">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <div>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">
+        Ajukan Kegiatan Baru
+      </h1>
+      <p class="text-sm text-slate-500">
+        Pengajuan dilakukan minimal H-1 sebelum pelaksanaan dan dicek bentrok ruang secara otomatis.
+      </p>
+    </div>
+
+    <EventForm
+      client:load
+      mode="create"
+      actionUrl="/admin-tim-kerja/events/create"
+      rooms={activeRooms}
+      minDate={tomorrow}
+      initialValues={initialValues}
+      errors={errors}
+    />
+  </div>
+</AppLayout>

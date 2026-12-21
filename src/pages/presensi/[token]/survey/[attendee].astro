@@ -1,0 +1,62 @@
+---
+import { and, eq } from 'drizzle-orm';
+import GuestLayout from '@/layouts/GuestLayout.astro';
+import { SurveyForm } from '@/components/SurveyForm';
+import { db } from '@/db';
+import { attendees, evaluations, events } from '@/db/schema';
+import { getVerifiedAttendeeIds } from '@/lib/auth';
+import { getClientIp } from '@/lib/request';
+import { submitPresensiSurvey } from '@/lib/services/presensi';
+
+const token = Astro.params.token ?? '';
+const attendeeId = Astro.params.attendee ?? '';
+
+const event = await db.query.events.findFirst({ where: eq(events.qrToken, token) });
+if (!event) return new Response('Not Found', { status: 404 });
+
+const attendee = await db.query.attendees.findFirst({
+  where: and(eq(attendees.id, attendeeId), eq(attendees.eventId, event.id)),
+});
+if (!attendee) return new Response('Not Found', { status: 404 });
+
+const verifiedIds = await getVerifiedAttendeeIds(Astro.cookies);
+if (!verifiedIds.includes(attendee.id)) {
+  return new Response(
+    'Akses ditolak. Tautan ini hanya dapat dibuka dari perangkat yang mengisi presensi.',
+    { status: 403 }
+  );
+}
+
+const existingEval = await db.query.evaluations.findFirst({
+  where: eq(evaluations.attendeeId, attendee.id),
+});
+if (existingEval) {
+  return Astro.redirect(`/presensi/${encodeURIComponent(token)}/success/${attendee.id}`);
+}
+
+let error: string | null = null;
+if (Astro.request.method === 'POST') {
+  const result = await submitPresensiSurvey({
+    attendeeId: attendee.id,
+    attendeeName: attendee.fullName,
+    attendeeNip: attendee.nipOrId,
+    eventTitle: event.title,
+    formData: await Astro.request.formData(),
+    ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+  });
+  if (result.ok) {
+    return Astro.redirect(`/presensi/${encodeURIComponent(token)}/success/${attendee.id}`);
+  }
+  error = result.error ?? 'Gagal menyimpan evaluasi.';
+}
+---
+
+<GuestLayout title="Survei IKM">
+  <SurveyForm
+    client:load
+    token={token}
+    attendeeId={attendee.id}
+    attendeeName={attendee.fullName ?? 'Peserta'}
+    error={error}
+  />
+</GuestLayout>

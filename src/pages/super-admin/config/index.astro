@@ -1,0 +1,47 @@
+---
+import { asc } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import {
+  SuperAdminConfigManager,
+  type WorkLocationRow,
+} from '@/components/SuperAdminConfigManager';
+import { db } from '@/db';
+import { workLocations } from '@/db/schema';
+import type { LocationType } from '@/lib/enums';
+import { getGeofenceConfig } from '@/lib/geofence';
+import { getClientIp } from '@/lib/request';
+import { handleConfigAction } from '@/lib/services/super-admin';
+
+const user = Astro.locals.user!;
+
+if (Astro.request.method === 'POST') {
+  const outcome = await handleConfigAction({
+    formData: await Astro.request.formData(),
+    actor: user,
+    ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+  });
+  if (outcome) {
+    return Astro.redirect(
+      `/super-admin/config?${outcome.kind}=${encodeURIComponent(outcome.message)}`
+    );
+  }
+}
+
+const geofence = await getGeofenceConfig();
+const rows = await db.select().from(workLocations).orderBy(asc(workLocations.name));
+const mapped: WorkLocationRow[] = rows.map((r) => ({
+  id: r.id,
+  name: r.name,
+  code: r.code,
+  type: r.type as LocationType,
+  latitude: String(r.latitude),
+  longitude: String(r.longitude),
+  radiusMeters: r.radiusMeters,
+  address: r.address,
+  isActive: r.isActive,
+}));
+---
+
+<AppLayout title="Geofencing & Lokasi Kerja">
+  <SuperAdminConfigManager client:load geofence={geofence} locations={mapped} />
+</AppLayout>

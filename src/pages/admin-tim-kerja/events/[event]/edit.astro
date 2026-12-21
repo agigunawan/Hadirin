@@ -1,0 +1,139 @@
+---
+import { asc, eq } from 'drizzle-orm';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { EventForm } from '@/components/EventForm';
+import { db } from '@/db';
+import { events, rooms } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { resolveConfigFields } from '@/lib/config-fields';
+import { parseEventFormData, validateEventInput } from '@/lib/event-validation';
+import { getClientIp } from '@/lib/request';
+import { getTomorrowDateString, minutesToTime } from '@/lib/time';
+
+const user = Astro.locals.user!;
+const isSuperAdmin = user.role === 'SUPER_ADMIN';
+const eventId = Astro.params.event ?? '';
+
+const event = await db.query.events.findFirst({ where: eq(events.id, eventId) });
+if (!event) {
+  return new Response('Not Found', { status: 404 });
+}
+if (event.createdBy !== user.id && !isSuperAdmin) {
+  return new Response('Forbidden', { status: 403 });
+}
+
+const activeRooms = await db
+  .select({ id: rooms.id, name: rooms.name, capacity: rooms.capacity })
+  .from(rooms)
+  .where(eq(rooms.isActive, true))
+  .orderBy(asc(rooms.name));
+
+const scheduleLocked =
+  !isSuperAdmin && (event.status === 'APPROVED' || event.status === 'CLOSED');
+const enforceTomorrow =
+  !isSuperAdmin && (event.status === 'PENDING' || event.status === 'REJECTED');
+
+let errors: string[] = [];
+let initialValues = {
+  title: event.title,
+  roomId: event.roomId,
+  eventDate: event.eventDate,
+  startTime: minutesToTime(event.startMinutes),
+  endTime: minutesToTime(event.endMinutes),
+  workUnit: event.workUnit,
+  configFields: resolveConfigFields(event.configFields),
+};
+
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  const parsed = parseEventFormData(formData);
+  initialValues = {
+    title: parsed.title,
+    roomId: parsed.roomId,
+    eventDate: parsed.eventDate,
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    workUnit: parsed.workUnit,
+    configFields: parsed.configFields,
+  };
+
+  errors = await validateEventInput(parsed, {
+    enforceTomorrow,
+    excludeEventId: event.id,
+    skipCollisionCheck: scheduleLocked,
+  });
+
+  if (scheduleLocked && errors.length === 0) {
+    const scheduleChanged =
+      parsed.roomId !== event.roomId ||
+      parsed.eventDate !== event.eventDate ||
+      parsed.startMinutes !== event.startMinutes ||
+      parsed.endMinutes !== event.endMinutes;
+    if (scheduleChanged) {
+      errors.push(
+        'Jadwal atau ruang rapat kegiatan yang sudah disetujui/ditutup tidak dapat diubah oleh Admin Tim Kerja.'
+      );
+    }
+  }
+
+  if (errors.length === 0) {
+    if (scheduleLocked) {
+      await db
+        .update(events)
+        .set({
+          title: parsed.title,
+          workUnit: parsed.workUnit,
+          configFields: parsed.configFields,
+        })
+        .where(eq(events.id, event.id));
+    } else {
+      await db
+        .update(events)
+        .set({
+          title: parsed.title,
+          roomId: parsed.roomId,
+          eventDate: parsed.eventDate,
+          startMinutes: parsed.startMinutes,
+          endMinutes: parsed.endMinutes,
+          workUnit: parsed.workUnit,
+          configFields: parsed.configFields,
+        })
+        .where(eq(events.id, event.id));
+    }
+
+    await logAudit({
+      action: 'UPDATE_KEGIATAN',
+      detail: `${user.name} memperbarui pengaturan kegiatan '${parsed.title}'`,
+      username: user.username,
+      ipAddress: getClientIp(Astro.request, Astro.clientAddress),
+    });
+
+    return Astro.redirect(
+      '/admin-tim-kerja/events?success=' +
+        encodeURIComponent(`Pengaturan kegiatan dan kolom presensi '${parsed.title}' berhasil diperbarui.`)
+    );
+  }
+}
+---
+
+<AppLayout title={`Ubah Kegiatan — ${event.title}`}>
+  <div class="max-w-4xl mx-auto space-y-6">
+    <div>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">
+        Ubah Pengaturan Kegiatan
+      </h1>
+      <p class="text-sm text-slate-500">{event.title}</p>
+    </div>
+
+    <EventForm
+      client:load
+      mode="edit"
+      actionUrl={`/admin-tim-kerja/events/${encodeURIComponent(event.id)}/edit`}
+      rooms={activeRooms}
+      minDate={enforceTomorrow ? getTomorrowDateString() : undefined}
+      scheduleLocked={scheduleLocked}
+      initialValues={initialValues}
+      errors={errors}
+    />
+  </div>
+</AppLayout>
