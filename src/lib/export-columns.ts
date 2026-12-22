@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { attendees, events, rooms } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { isFieldActive } from '@/lib/config-fields';
+import { getImageDimensions, trimPngSignatureBorders } from '@/lib/image-utils';
 import { resolveEventPimpinan, type PimpinanProfile } from '@/lib/pimpinan';
 import { getClientIp } from '@/lib/request';
 import { minutesToTime } from '@/lib/time';
@@ -29,23 +30,24 @@ export interface ExportAttendeeRow {
 
 export interface ExportColumnDef {
   id:
-    | 'no'
-    | 'full_name'
-    | 'agency'
-    | 'position'
-    | 'nip_or_id'
-    | 'gender'
-    | 'phone'
-    | 'address'
-    | 'coordinates'
-    | 'swafoto'
-    | 'bank_name'
-    | 'bank_account_no'
-    | 'bank_account_name'
-    | 'signature'
-    | 'waktu';
+  | 'no'
+  | 'full_name'
+  | 'agency'
+  | 'position'
+  | 'nip_or_id'
+  | 'gender'
+  | 'phone'
+  | 'address'
+  | 'coordinates'
+  | 'swafoto'
+  | 'bank_name'
+  | 'bank_account_no'
+  | 'bank_account_name'
+  | 'signature'
+  | 'waktu';
   heading: string;
   weight: number;
+  excelWidth: number;
   isImage?: boolean;
   getText: (row: ExportAttendeeRow, index: number) => string;
   getImage?: (row: ExportAttendeeRow) => string | null;
@@ -77,10 +79,16 @@ export function sanitizeFormula(value: unknown): string {
   return str;
 }
 
-export function parseDataUriImage(dataUri: string | null | undefined): {
+export function parseDataUriImage(
+  dataUri: string | null | undefined,
+  options?: { trimPng?: boolean }
+): {
   extension: 'png' | 'jpeg';
+  base64: string;
   buffer: Buffer;
   pdfDataUri: string;
+  width: number | null;
+  height: number | null;
 } | null {
   if (!dataUri) return null;
   const match = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(dataUri.trim());
@@ -88,27 +96,39 @@ export function parseDataUriImage(dataUri: string | null | undefined): {
 
   const extRaw = match[1].toLowerCase();
   const extension: 'png' | 'jpeg' = extRaw === 'png' ? 'png' : 'jpeg';
-  const buffer = Buffer.from(match[2], 'base64');
-  if (buffer.length === 0) return null;
+  const rawBuffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+  if (rawBuffer.length === 0) return null;
+
+  const buffer =
+    extension === 'png' && options?.trimPng
+      ? trimPngSignatureBorders(rawBuffer)
+      : rawBuffer;
+  const cleanBase64 = buffer.toString('base64');
+  const dims = getImageDimensions(buffer, extension);
 
   return {
     extension,
+    base64: cleanBase64,
     buffer,
-    pdfDataUri: `data:image/${extension};base64,${match[2]}`,
+    pdfDataUri: `data:image/${extension};base64,${cleanBase64}`,
+    width: dims?.width ?? null,
+    height: dims?.height ?? null,
   };
 }
 
 function formatWib(dt: Date | null | undefined): string {
   if (!dt) return '-';
-  return new Date(dt).toLocaleString('id-ID', {
+  const formatted = new Date(dt).toLocaleString('en-GB', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    hour12: false,
     timeZone: 'Asia/Jakarta',
   });
+  return formatted.replace(',', '');
 }
 
 export function resolveExportColumns(
@@ -126,14 +146,16 @@ export function resolveExportColumns(
     {
       id: 'no',
       heading: 'NO',
-      weight: 3,
+      weight: 3.0,
+      excelWidth: 5,
       getText: (_r, idx) => String(idx + 1),
       include: true,
     },
     {
       id: 'full_name',
       heading: 'NAMA LENGKAP & GELAR',
-      weight: 12,
+      weight: 11.0,
+      excelWidth: 26,
       getText: (r) => r.fullName || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.fullName)
@@ -142,7 +164,8 @@ export function resolveExportColumns(
     {
       id: 'agency',
       heading: 'INSTANSI / BAGIAN',
-      weight: 10,
+      weight: 8.5,
+      excelWidth: 22,
       getText: (r) => r.agency || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.agency)
@@ -151,7 +174,8 @@ export function resolveExportColumns(
     {
       id: 'position',
       heading: 'JABATAN',
-      weight: 9,
+      weight: 8.0,
+      excelWidth: 20,
       getText: (r) => r.position || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.position)
@@ -159,8 +183,9 @@ export function resolveExportColumns(
     },
     {
       id: 'nip_or_id',
-      heading: 'NIP / ID PEGAWAI',
-      weight: 9,
+      heading: 'NIP / NIK',
+      weight: 9.0,
+      excelWidth: 21,
       getText: (r) => r.nipOrId || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.nipOrId)
@@ -168,8 +193,9 @@ export function resolveExportColumns(
     },
     {
       id: 'gender',
-      heading: 'JENIS KELAMIN',
-      weight: 6,
+      heading: 'L / P',
+      weight: 5.0,
+      excelWidth: 12,
       getText: (r) =>
         r.gender === 'LAKI_LAKI'
           ? 'Laki-laki'
@@ -182,8 +208,9 @@ export function resolveExportColumns(
     },
     {
       id: 'phone',
-      heading: 'NO. HP',
-      weight: 7,
+      heading: 'NO. HP / WA',
+      weight: 7.5,
+      excelWidth: 16,
       getText: (r) => r.phone || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.phone)
@@ -192,7 +219,8 @@ export function resolveExportColumns(
     {
       id: 'address',
       heading: 'ALAMAT',
-      weight: 10,
+      weight: 8.0,
+      excelWidth: 24,
       getText: (r) => r.address || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.address)
@@ -201,7 +229,8 @@ export function resolveExportColumns(
     {
       id: 'coordinates',
       heading: 'KOORDINAT GPS',
-      weight: 7,
+      weight: 8.0,
+      excelWidth: 18,
       getText: (r) => r.coordinates || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.coordinates)
@@ -210,7 +239,8 @@ export function resolveExportColumns(
     {
       id: 'swafoto',
       heading: 'SWAFOTO',
-      weight: 7,
+      weight: 6.0,
+      excelWidth: 13,
       isImage: true,
       getText: () => '',
       getImage: (r) => r.swafotoData,
@@ -221,7 +251,8 @@ export function resolveExportColumns(
     {
       id: 'bank_name',
       heading: 'BANK',
-      weight: 5,
+      weight: 5.0,
+      excelWidth: 12,
       getText: (r) => r.bankName || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.bankName)
@@ -230,7 +261,8 @@ export function resolveExportColumns(
     {
       id: 'bank_account_no',
       heading: 'NO. REKENING',
-      weight: 7,
+      weight: 7.0,
+      excelWidth: 18,
       getText: (r) => r.bankAccountNo || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.bankAccountNo)
@@ -240,6 +272,7 @@ export function resolveExportColumns(
       id: 'bank_account_name',
       heading: 'ATAS NAMA',
       weight: 6.5,
+      excelWidth: 18,
       getText: (r) => r.bankAccountName || '-',
       include: hasAttendees
         ? hasAnyValue((r) => r.bankAccountName)
@@ -248,7 +281,8 @@ export function resolveExportColumns(
     {
       id: 'signature',
       heading: 'TANDA TANGAN',
-      weight: 8,
+      weight: 7.5,
+      excelWidth: 18,
       isImage: true,
       getText: () => '',
       getImage: (r) => r.signatureData,
@@ -258,6 +292,7 @@ export function resolveExportColumns(
       id: 'waktu',
       heading: 'WAKTU (WIB)',
       weight: 6.5,
+      excelWidth: 15,
       getText: (r) => formatWib(r.createdAt),
       include: true,
     },
@@ -286,13 +321,14 @@ export async function loadEventForExport(
     .orderBy(asc(attendees.createdAt));
 
   const pimpinan = await resolveEventPimpinan(row.event);
-  const formattedDate = new Date(`${row.event.eventDate}T00:00:00`).toLocaleDateString(
+  const formattedDate = new Date(`${row.event.eventDate}T00:00:00+07:00`).toLocaleDateString(
     'id-ID',
     {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
       year: 'numeric',
+      timeZone: 'Asia/Jakarta',
     }
   );
   const formattedTime = `${minutesToTime(row.event.startMinutes)} - ${minutesToTime(
@@ -300,12 +336,13 @@ export async function loadEventForExport(
   )} WIB`;
 
   if (!pimpinan.dateText) {
-    const shortDate = new Date(`${row.event.eventDate}T00:00:00`).toLocaleDateString(
+    const shortDate = new Date(`${row.event.eventDate}T00:00:00+07:00`).toLocaleDateString(
       'id-ID',
       {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
+        timeZone: 'Asia/Jakarta',
       }
     );
     pimpinan.dateText = `Jakarta, ${shortDate}`;
