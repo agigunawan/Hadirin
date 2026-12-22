@@ -44,9 +44,15 @@ const pool = mysql.createPool({
   user: process.env.DB_USERNAME ?? 'root',
   password: process.env.DB_PASSWORD ?? '',
   database: process.env.DB_DATABASE ?? 'hadir_in',
+  timezone: 'Z',
   ssl: resolveSslOptions(host),
   waitForConnections: true,
   connectionLimit: 5,
+});
+
+// Align MySQL/TiDB session time_zone with Drizzle ORM UTC timestamp parsing.
+pool.on('connection', (connection) => {
+  connection.query("SET time_zone = '+00:00'");
 });
 
 export const db = drizzle(pool, { schema, mode: 'default' });

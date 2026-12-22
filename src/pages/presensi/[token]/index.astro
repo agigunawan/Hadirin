@@ -75,11 +75,12 @@ if (record && state === 'open') {
 }
 
 const formattedDate = record
-  ? new Date(`${record.event.eventDate}T00:00:00`).toLocaleDateString('id-ID', {
+  ? new Date(`${record.event.eventDate}T00:00:00+07:00`).toLocaleDateString('id-ID', {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
       year: 'numeric',
+      timeZone: 'Asia/Jakarta',
     })
   : '';
 const formattedTime = record
