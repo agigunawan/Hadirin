@@ -1,6 +1,6 @@
 ---
 import { or, sql } from 'drizzle-orm';
-import GuestLayout from '@/layouts/GuestLayout.astro';
+import BaseLayout from '@/layouts/BaseLayout.astro';
 import { LoginForm } from '@/components/LoginForm';
 import { db } from '@/db';
 import { users } from '@/db/schema';
@@ -24,7 +24,6 @@ if (Astro.locals.user) {
 
 let error: string | null = null;
 let initialUsername = '';
-const info = Astro.url.searchParams.get('info');
 
 if (Astro.request.method === 'POST') {
   const formData = await Astro.request.formData();
@@ -94,12 +93,60 @@ if (Astro.request.method === 'POST') {
 }
 ---
 
-<GuestLayout title="Masuk Sistem">
-  <LoginForm
-    client:load
-    initialUsername={initialUsername}
-    error={error}
-    info={info}
-    isDev={import.meta.env.DEV}
-  />
-</GuestLayout>
+<BaseLayout
+  title="Masuk Sistem — Hadir In BBKK Tanjung Priok"
+  bodyClass="min-h-screen bg-background text-foreground antialiased"
+>
+  <div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+    <section class="lg:col-span-5 bg-card border-b lg:border-b-0 lg:border-r border-border px-6 py-8 sm:px-10 lg:px-12 lg:py-12 flex flex-col justify-between gap-8">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <div class="text-lg font-extrabold tracking-tight text-foreground">
+            Hadir<span class="text-primary">In</span>
+          </div>
+          <div class="text-xs text-muted-foreground">BBKK Tanjung Priok</div>
+        </div>
+      </div>
+
+      <div class="space-y-4 max-w-md">
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground leading-snug">
+          Portal Pengelolaan Kegiatan &amp; Daftar Hadir
+        </h1>
+        <p class="text-sm sm:text-base text-muted-foreground leading-relaxed">
+          Kelola jadwal kegiatan, persetujuan ruang rapat, pantau peserta hadir secara langsung, dan unduh dokumen SPJ serta rekap Evaluasi IKM dalam satu sistem terpadu.
+        </p>
+
+        <div class="pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 text-sm">
+          <div class="flex items-start gap-2.5 text-muted-foreground">
+            <span class="mt-1.5 w-2 h-2 rounded-full bg-primary shrink-0" />
+            <span>Presensi QR Code dengan validasi radius lokasi dan swafoto.</span>
+          </div>
+          <div class="flex items-start gap-2.5 text-muted-foreground">
+            <span class="mt-1.5 w-2 h-2 rounded-full bg-primary shrink-0" />
+            <span>Display Mode proyektor serta rekap PDF SPJ siap cetak.</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="hidden lg:block text-xs text-muted-foreground">
+        Balai Besar Kekarantinaan Kesehatan Tanjung Priok — Kementerian Kesehatan RI
+      </p>
+    </section>
+
+    <main class="lg:col-span-7 flex items-center justify-center px-4 py-8 sm:px-8 lg:px-12">
+      <div class="w-full max-w-md">
+        <LoginForm
+          client:load
+          initialUsername={initialUsername}
+          error={error}
+          isDev={import.meta.env.DEV}
+        />
+      </div>
+    </main>
+  </div>
+</BaseLayout>

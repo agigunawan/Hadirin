@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/lib/toast';
 import {
   Dialog,
   DialogContent,
@@ -96,12 +98,16 @@ export function PimpinanModal({
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(json.error ?? 'Gagal menyimpan data pimpinan.');
+        const msg = json.error ?? 'Gagal menyimpan data pimpinan.';
+        setError(msg);
+        toast.error(msg);
         return;
       }
       onSaved();
     } catch {
-      setError('Terjadi kesalahan jaringan saat menyimpan.');
+      const msg = 'Terjadi kesalahan jaringan saat menyimpan.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -109,31 +115,31 @@ export function PimpinanModal({
 
   return (
     <Dialog open={event !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg rounded-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-lg font-extrabold">
+          <DialogTitle className="text-lg font-bold">
             Pengesahan Pimpinan Kegiatan
           </DialogTitle>
           {event && (
-            <p className="text-xs text-slate-500 truncate">{event.title}</p>
+            <p className="text-xs text-muted-foreground truncate">{event.title}</p>
           )}
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {signatories.length > 0 && (
-            <div className="space-y-1.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
-              <Label className="text-xs font-bold text-slate-700">
+            <div className="space-y-1.5 p-3 rounded-lg bg-muted/50 border border-border">
+              <Label className="text-xs font-semibold text-foreground">
                 Isi Cepat dari Profil Penandatangan
               </Label>
               <select
                 defaultValue=""
                 onChange={(e) => applySignatory(e.target.value)}
-                className="w-full h-10 rounded-xl border border-input bg-white px-3 text-xs"
+                className="w-full h-10 rounded-lg border border-input bg-card px-3 text-sm"
               >
                 <option value="">-- Pilih Profil Tersimpan --</option>
                 {signatories.map((sig) => (
                   <option key={sig.id} value={sig.id}>
-                    {sig.name} ({sig.position}){sig.isDefault ? ' ★ Default' : ''}
+                    {sig.name} ({sig.position}){sig.isDefault ? ' (Default)' : ''}
                   </option>
                 ))}
               </select>
@@ -141,14 +147,14 @@ export function PimpinanModal({
           )}
 
           {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-medium">
               {error}
             </div>
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="pimpinan_name" className="text-xs font-bold uppercase text-slate-700">
-              Nama Pimpinan & Gelar *
+            <Label htmlFor="pimpinan_name" className="text-sm font-medium">
+              Nama pimpinan &amp; gelar *
             </Label>
             <Input
               id="pimpinan_name"
@@ -156,13 +162,12 @@ export function PimpinanModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Contoh: dr. Budi Santoso, M.Kes"
-              className="rounded-xl"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="pimpinan_nip" className="text-xs font-bold uppercase text-slate-700">
+              <Label htmlFor="pimpinan_nip" className="text-sm font-medium">
                 NIP / NIK *
               </Label>
               <Input
@@ -170,39 +175,37 @@ export function PimpinanModal({
                 required
                 value={nip}
                 onChange={(e) => setNip(e.target.value)}
-                className="rounded-xl"
+                className="font-mono"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pimpinan_date_text" className="text-xs font-bold uppercase text-slate-700">
-                Teks Tempat & Tanggal (Opsional)
+              <Label htmlFor="pimpinan_date_text" className="text-sm font-medium">
+                Tempat &amp; tanggal (opsional)
               </Label>
               <Input
                 id="pimpinan_date_text"
                 value={dateText}
                 onChange={(e) => setDateText(e.target.value)}
                 placeholder="Jakarta, 21 Desember 2026"
-                className="rounded-xl"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="pimpinan_position" className="text-xs font-bold uppercase text-slate-700">
-              Jabatan Penandatangan *
+            <Label htmlFor="pimpinan_position" className="text-sm font-medium">
+              Jabatan penandatangan *
             </Label>
             <Input
               id="pimpinan_position"
               required
               value={position}
               onChange={(e) => setPosition(e.target.value)}
-              className="rounded-xl"
             />
           </div>
 
           {signature && (
-            <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 text-center">
-              <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">
+            <div className="p-2.5 rounded-lg border border-border bg-muted/40 text-center">
+              <div className="text-xs font-medium text-muted-foreground mb-1">
                 Pratinjau Tanda Tangan Aktif
               </div>
               <img
@@ -217,18 +220,19 @@ export function PimpinanModal({
             value={signature}
             onChange={setSignature}
             height={160}
-            label="Goreskan / Ubah Tanda Tangan Pimpinan"
+            label="Goreskan atau ubah tanda tangan pimpinan"
           />
 
           <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={onClose} className="rounded-xl cursor-pointer">
+            <Button type="button" variant="outline" onClick={onClose} className="cursor-pointer">
               Batal
             </Button>
             <Button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+              className="cursor-pointer"
             >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               {saving ? 'Menyimpan...' : 'Simpan Pengesahan'}
             </Button>
           </DialogFooter>

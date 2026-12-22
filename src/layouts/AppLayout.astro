@@ -11,9 +11,9 @@ interface Props {
 
 const {
   title = 'Hadir In',
-  successMessage = Astro.url.searchParams.get('success'),
-  errorMessage = Astro.url.searchParams.get('error'),
-  infoMessage = Astro.url.searchParams.get('info'),
+  successMessage = null,
+  errorMessage = null,
+  infoMessage = null,
 } = Astro.props;
 
 const user = Astro.locals.user;
@@ -43,43 +43,43 @@ const timKerjaNav = [
   { href: '/admin-tim-kerja/signatories', label: 'Profil Penandatangan', matchPrefix: '/admin-tim-kerja/signatories' },
 ];
 
-const activeClass = 'bg-emerald-500 text-slate-950 font-semibold shadow-lg shadow-emerald-500/30';
-const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
+const activeClass = 'bg-accent text-accent-foreground font-semibold border-l-2 border-primary';
+const inactiveClass = 'text-muted-foreground hover:bg-muted hover:text-foreground border-l-2 border-transparent';
 ---
 
-<BaseLayout title={`${title} — Presensi Online BBKK Tanjung Priok`}>
-  <div class="min-h-screen flex flex-col md:flex-row w-full min-w-0 bg-slate-50">
+<BaseLayout title={`${title} — Hadir In BBKK Tanjung Priok`}>
+  <div class="min-h-screen flex flex-col lg:flex-row w-full min-w-0 bg-background">
     <div
       id="mobile-sidebar-backdrop"
-      class="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm hidden md:hidden"
+      class="fixed inset-0 z-40 bg-slate-950/35 hidden lg:hidden"
     />
 
     <aside
       id="app-sidebar"
       transition:persist={`app-sidebar-${user.role}`}
-      class="fixed inset-y-0 left-0 z-50 w-72 bg-gradient-to-b from-slate-900 via-slate-900 to-emerald-950 text-white flex flex-col shadow-2xl transition-transform duration-200 -translate-x-full md:translate-x-0"
+      class="fixed inset-y-0 left-0 z-50 w-64 bg-card border-r border-border text-foreground flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0"
     >
-      <div class="h-20 flex items-center justify-between px-6 border-b border-white/10 bg-black/20">
-        <div class="flex items-center gap-3.5">
-          <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-emerald-300 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-emerald-500/30">
-            <svg class="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+      <div class="h-16 flex items-center justify-between px-5 border-b border-border">
+        <a href={user.role === 'SUPER_ADMIN' ? '/super-admin/dashboard' : '/admin-tim-kerja/events'} class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
-          <div>
-            <div class="text-xl font-extrabold tracking-tight text-white flex items-center gap-1.5">
-              Hadir <span class="text-emerald-400">In</span>
+          <div class="min-w-0">
+            <div class="text-base font-extrabold tracking-tight text-foreground leading-tight">
+              Hadir<span class="text-primary">In</span>
             </div>
-            <div class="text-[10px] tracking-wider uppercase font-semibold text-emerald-300/80">
+            <div class="text-xs text-muted-foreground truncate">
               BBKK Tanjung Priok
             </div>
           </div>
-        </div>
+        </a>
 
         <button
           id="close-sidebar-btn"
           type="button"
-          class="p-2 text-slate-400 hover:text-white md:hidden cursor-pointer"
+          class="p-2.5 -mr-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted lg:hidden cursor-pointer"
           aria-label="Tutup menu"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -88,10 +88,10 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
         </button>
       </div>
 
-      <nav class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+      <nav class="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
         {user.role === 'SUPER_ADMIN' && (
           <>
-            <div class="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div class="px-3 pb-1.5 text-xs font-semibold text-muted-foreground">
               Pengelola Sistem
             </div>
             {superAdminNav.map((item) => {
@@ -101,7 +101,7 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
                   href={item.href}
                   data-nav-link
                   data-match-prefix={item.matchPrefix}
-                  class={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${active ? activeClass : inactiveClass}`}
+                  class={`flex items-center min-h-10 px-3 py-2 rounded-r-lg text-sm transition-colors ${active ? activeClass : inactiveClass}`}
                 >
                   <span>{item.label}</span>
                 </a>
@@ -110,7 +110,7 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
           </>
         )}
 
-        <div class="pt-4 px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <div class={`${user.role === 'SUPER_ADMIN' ? 'pt-5' : ''} px-3 pb-1.5 text-xs font-semibold text-muted-foreground`}>
           Admin Tim Kerja
         </div>
         {timKerjaNav.map((item) => {
@@ -120,7 +120,7 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
               href={item.href}
               data-nav-link
               data-match-prefix={item.matchPrefix}
-              class={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${active ? activeClass : inactiveClass}`}
+              class={`flex items-center min-h-10 px-3 py-2 rounded-r-lg text-sm transition-colors ${active ? activeClass : inactiveClass}`}
             >
               <span>{item.label}</span>
             </a>
@@ -128,14 +128,14 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
         })}
       </nav>
 
-      <div class="p-4 border-t border-white/10 bg-black/20 flex items-center justify-between gap-2">
+      <div class="p-4 border-t border-border flex items-center justify-between gap-2 bg-muted/40">
         <div class="flex items-center gap-3 overflow-hidden">
-          <div class="w-9 h-9 rounded-full bg-emerald-700/80 border border-emerald-400/40 flex items-center justify-center text-xs font-bold text-white shrink-0">
+          <div class="w-9 h-9 rounded-lg bg-accent border border-primary/20 flex items-center justify-center text-xs font-semibold text-accent-foreground shrink-0">
             {initials}
           </div>
           <div class="overflow-hidden">
-            <div class="text-xs font-bold text-white truncate">{user.name}</div>
-            <div class="text-[10px] text-emerald-300/80 truncate">
+            <div class="text-sm font-semibold text-foreground truncate">{user.name}</div>
+            <div class="text-xs text-muted-foreground truncate">
               {USER_ROLE_LABELS[user.role]}
             </div>
           </div>
@@ -145,7 +145,8 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
           <button
             type="submit"
             title="Keluar Sistem"
-            class="p-2 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+            aria-label="Keluar Sistem"
+            class="p-2.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
@@ -155,51 +156,98 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
       </div>
     </aside>
 
-    <div class="flex-1 md:pl-72 flex flex-col min-h-screen min-w-0 w-full">
-      <header class="h-16 bg-white border-b border-slate-200 px-4 flex items-center justify-between md:hidden sticky top-0 z-30">
+    <div class="flex-1 lg:pl-64 flex flex-col min-h-screen min-w-0 w-full">
+      <header class="h-16 bg-card border-b border-border px-4 flex items-center justify-between lg:hidden sticky top-0 z-30">
         <button
           id="open-sidebar-btn"
           type="button"
-          class="p-2 text-slate-600 hover:text-slate-900 cursor-pointer"
+          class="p-2.5 -ml-2 rounded-lg text-foreground hover:bg-muted cursor-pointer"
           aria-label="Buka menu"
         >
           <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        <div class="font-bold text-slate-900 flex items-center gap-1">
-          Hadir <span class="text-emerald-600">In</span>
+        <div class="text-base font-bold text-foreground">
+          Hadir<span class="text-primary">In</span>
         </div>
-        <div class="w-8" />
+        <div class="w-10" />
       </header>
 
       <main
         transition:animate="none"
-        class="flex-1 px-4 sm:px-6 lg:px-8 py-6 w-full max-w-full min-w-0"
+        class="flex-1 px-4 sm:px-6 lg:px-8 py-6 w-full max-w-7xl mx-auto min-w-0"
       >
-        {successMessage && (
-          <div class="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium shadow-xs">
-            {successMessage}
-          </div>
+        {(successMessage || infoMessage || errorMessage) && (
+          <div
+            id="app-prop-flash"
+            class="hidden"
+            data-success={successMessage ?? ''}
+            data-info={infoMessage ?? ''}
+            data-error={errorMessage ?? ''}
+          />
         )}
-        {infoMessage && (
-          <div class="mb-6 p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800 text-sm font-medium shadow-xs">
-            {infoMessage}
+
+        <div id="page-nav-skeleton" class="hidden space-y-6" aria-hidden="true">
+          <div class="space-y-2">
+            <div class="h-7 w-64 rounded-lg bg-muted animate-pulse" />
+            <div class="h-4 w-96 max-w-full rounded-md bg-muted animate-pulse" />
           </div>
-        )}
-        {errorMessage && (
-          <div class="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium shadow-xs">
-            {errorMessage}
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="h-24 rounded-xl border border-border bg-card p-5 space-y-2.5">
+              <div class="h-3.5 w-24 rounded bg-muted animate-pulse" />
+              <div class="h-7 w-16 rounded bg-muted animate-pulse" />
+            </div>
+            <div class="h-24 rounded-xl border border-border bg-card p-5 space-y-2.5">
+              <div class="h-3.5 w-28 rounded bg-muted animate-pulse" />
+              <div class="h-7 w-20 rounded bg-muted animate-pulse" />
+            </div>
+            <div class="h-24 rounded-xl border border-border bg-card p-5 space-y-2.5">
+              <div class="h-3.5 w-24 rounded bg-muted animate-pulse" />
+              <div class="h-7 w-16 rounded bg-muted animate-pulse" />
+            </div>
           </div>
-        )}
-        <slot />
+          <div class="rounded-xl border border-border bg-card p-5 space-y-4">
+            <div class="h-10 w-full rounded-lg bg-muted animate-pulse" />
+            <div class="space-y-3 pt-2">
+              <div class="h-12 w-full rounded-lg bg-muted animate-pulse" />
+              <div class="h-12 w-full rounded-lg bg-muted animate-pulse" />
+              <div class="h-12 w-full rounded-lg bg-muted animate-pulse" />
+            </div>
+          </div>
+        </div>
+
+        <div id="page-main-content">
+          <slot />
+        </div>
       </main>
     </div>
   </div>
 
   <script>
-    const ACTIVE = ['bg-emerald-500', 'text-slate-950', 'font-semibold', 'shadow-lg', 'shadow-emerald-500/30'];
-    const INACTIVE = ['text-slate-300', 'hover:bg-white/10', 'hover:text-white'];
+    import { toast } from '@/lib/toast';
+
+    const ACTIVE = ['bg-accent', 'text-accent-foreground', 'font-semibold', 'border-l-2', 'border-primary'];
+    const INACTIVE = ['text-muted-foreground', 'hover:bg-muted', 'hover:text-foreground', 'border-l-2', 'border-transparent'];
+
+    function flushPropFlash() {
+      const el = document.getElementById('app-prop-flash');
+      if (!el || el.dataset.flushed) return;
+      el.dataset.flushed = '1';
+      if (el.dataset.success) toast.success(el.dataset.success);
+      if (el.dataset.info) toast.info(el.dataset.info);
+      if (el.dataset.error) toast.error(el.dataset.error);
+    }
+
+    function bindLogoutGuard() {
+      const form = document.querySelector<HTMLFormElement>('form[action="/logout"]');
+      if (!form || form.dataset.bound) return;
+      form.dataset.bound = '1';
+      form.addEventListener('submit', () => {
+        const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (btn) btn.disabled = true;
+      });
+    }
 
     function syncSidebarState() {
       const path = window.location.pathname;
@@ -249,6 +297,8 @@ const inactiveClass = 'text-slate-300 hover:bg-white/10 hover:text-white';
     document.addEventListener('astro:page-load', () => {
       syncSidebarState();
       bindSidebarDrawer();
+      flushPropFlash();
+      bindLogoutGuard();
     });
   </script>
 </BaseLayout>

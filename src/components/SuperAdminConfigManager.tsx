@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { Edit, LocateFixed, MapPin, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { Edit, Loader2, LocateFixed, MapPin, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -12,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -25,6 +27,8 @@ import {
   type LocationType,
 } from '@/lib/enums';
 import type { GeofenceSettings } from '@/lib/geofence';
+import { toast } from '@/lib/toast';
+import { usePageshowReset } from '@/lib/use-pageshow-reset';
 
 export interface WorkLocationRow {
   id: string;
@@ -49,6 +53,10 @@ export function SuperAdminConfigManager({
 }: SuperAdminConfigManagerProps) {
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [editing, setEditing] = useState<WorkLocationRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkLocationRow | null>(null);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [savingLocation, setSavingLocation] = useState(false);
+  const [togglingLocationId, setTogglingLocationId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [type, setType] = useState<LocationType>('WILKER');
@@ -65,6 +73,13 @@ export function SuperAdminConfigManager({
     message: string;
   } | null>(null);
   const [testing, setTesting] = useState(false);
+
+  const resetForms = useCallback(() => {
+    setSavingPolicy(false);
+    setSavingLocation(false);
+    setTogglingLocationId(null);
+  }, []);
+  usePageshowReset(resetForms);
 
   const openCreate = () => {
     setEditing(null);
@@ -93,11 +108,18 @@ export function SuperAdminConfigManager({
   };
 
   const detectCurrentForForm = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      setLatitude(pos.coords.latitude.toFixed(7));
-      setLongitude(pos.coords.longitude.toFixed(7));
-    });
+    if (!navigator.geolocation) {
+      toast.error('Browser tidak mendukung Geolocation.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatitude(pos.coords.latitude.toFixed(7));
+        setLongitude(pos.coords.longitude.toFixed(7));
+        toast.success('Koordinat perangkat berhasil diambil.');
+      },
+      () => toast.error('Gagal mengambil koordinat perangkat.')
+    );
   };
 
   const runCoordinateTest = async (latVal: string, lngVal: string) => {
@@ -129,48 +151,65 @@ export function SuperAdminConfigManager({
   };
 
   const detectAndTest = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      const latStr = pos.coords.latitude.toFixed(7);
-      const lngStr = pos.coords.longitude.toFixed(7);
-      setTestLat(latStr);
-      setTestLng(lngStr);
-      runCoordinateTest(latStr, lngStr);
-    });
+    if (!navigator.geolocation) {
+      toast.error('Browser tidak mendukung Geolocation.');
+      return;
+    }
+    setTesting(true);
+    setTestResult(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const latStr = pos.coords.latitude.toFixed(7);
+        const lngStr = pos.coords.longitude.toFixed(7);
+        setTestLat(latStr);
+        setTestLng(lngStr);
+        runCoordinateTest(latStr, lngStr);
+      },
+      (err) => {
+        setTesting(false);
+        const msg = err.message || 'Gagal mengambil koordinat perangkat.';
+        setTestResult({ isValid: false, message: msg });
+        toast.error(msg);
+      }
+    );
   };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-          Geofencing & Lokasi Kerja
+        <h1 className="text-2xl sm:text-[26px] font-extrabold text-foreground tracking-tight">
+          Geofencing &amp; Lokasi Kerja
         </h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted-foreground mt-1">
           Atur kebijakan radius presensi GPS dan daftar titik lokasi kerja BBKK Tanjung Priok.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="rounded-3xl border-slate-200">
-          <CardHeader>
-            <CardTitle className="text-lg font-extrabold">Pengaturan Kebijakan Geofence</CardTitle>
+        <Card className="py-0 gap-0">
+          <CardHeader className="px-5 py-4 border-b border-border">
+            <CardTitle className="text-base font-bold">Pengaturan Kebijakan Geofence</CardTitle>
           </CardHeader>
-          <CardContent>
-            <form method="POST" action="/super-admin/config" className="space-y-4">
+          <CardContent className="p-5">
+            <form
+              method="POST"
+              action="/super-admin/config"
+              onSubmit={() => setSavingPolicy(true)}
+              className="space-y-4"
+            >
               <input type="hidden" name="_action" value="update_geofence" />
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Nama Kantor Pusat</Label>
+                <Label className="text-sm font-medium">Nama kantor pusat</Label>
                 <Input
                   name="office_center_name"
                   required
                   defaultValue={geofence.office_center_name}
-                  className="rounded-xl"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Radius Default (Meter)</Label>
+                <Label className="text-sm font-medium">Radius default (meter)</Label>
                 <Input
                   name="default_radius_meters"
                   type="number"
@@ -178,7 +217,7 @@ export function SuperAdminConfigManager({
                   max={5000}
                   required
                   defaultValue={geofence.default_radius_meters}
-                  className="rounded-xl"
+                  className="font-mono"
                 />
               </div>
 
@@ -189,7 +228,7 @@ export function SuperAdminConfigManager({
                     name="is_enabled"
                     value="1"
                     defaultChecked={geofence.is_enabled}
-                    className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                    className="w-4 h-4 rounded border-input accent-primary"
                   />
                   <span>Aktifkan modul geofencing</span>
                 </label>
@@ -200,7 +239,7 @@ export function SuperAdminConfigManager({
                     name="enforce_restriction"
                     value="1"
                     defaultChecked={geofence.enforce_restriction}
-                    className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                    className="w-4 h-4 rounded border-input accent-primary"
                   />
                   <span>Tolak presensi di luar radius lokasi kerja aktif</span>
                 </label>
@@ -211,47 +250,49 @@ export function SuperAdminConfigManager({
                     name="strict_mode"
                     value="1"
                     defaultChecked={geofence.strict_mode}
-                    className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                    className="w-4 h-4 rounded border-input accent-primary"
                   />
-                  <span>Mode Ketat (Wajib menyertakan koordinat GPS yang valid)</span>
+                  <span>Mode ketat (wajib menyertakan koordinat GPS yang valid)</span>
                 </label>
               </div>
 
               <Button
                 type="submit"
-                className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                disabled={savingPolicy}
+                className="w-full cursor-pointer"
               >
-                Simpan Kebijakan Geofence
+                {savingPolicy && <Loader2 className="w-4 h-4 animate-spin" />}
+                {savingPolicy ? 'Menyimpan...' : 'Simpan Kebijakan Geofence'}
               </Button>
             </form>
           </CardContent>
         </Card>
 
-        <Card className="rounded-3xl border-slate-200">
-          <CardHeader>
-            <CardTitle className="text-lg font-extrabold">Uji Koordinat GPS</CardTitle>
-            <p className="text-xs text-slate-500">
+        <Card className="py-0 gap-0">
+          <CardHeader className="px-5 py-4 border-b border-border">
+            <CardTitle className="text-base font-bold">Uji Koordinat GPS</CardTitle>
+            <p className="text-xs text-muted-foreground mt-0.5">
               Simulasikan titik koordinat terhadap semua lokasi kerja aktif.
             </p>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+          <CardContent className="p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Latitude</Label>
+                <Label className="text-sm font-medium">Latitude</Label>
                 <Input
                   value={testLat}
                   onChange={(e) => setTestLat(e.target.value)}
                   placeholder="-6.106600"
-                  className="rounded-xl font-mono text-xs"
+                  className="font-mono text-sm"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Longitude</Label>
+                <Label className="text-sm font-medium">Longitude</Label>
                 <Input
                   value={testLng}
                   onChange={(e) => setTestLng(e.target.value)}
                   placeholder="106.883200"
-                  className="rounded-xl font-mono text-xs"
+                  className="font-mono text-sm"
                 />
               </div>
             </div>
@@ -261,27 +302,31 @@ export function SuperAdminConfigManager({
                 type="button"
                 variant="outline"
                 onClick={detectAndTest}
-                className="rounded-xl cursor-pointer"
+                className="cursor-pointer"
               >
-                <LocateFixed className="w-4 h-4 mr-2" />
-                Deteksi & Uji Lokasi Saya
+                <LocateFixed className="w-4 h-4" />
+                Deteksi &amp; Uji Lokasi Saya
               </Button>
               <Button
                 type="button"
+                variant="secondary"
                 disabled={testing || !testLat || !testLng}
                 onClick={() => runCoordinateTest(testLat, testLng)}
-                className="rounded-xl bg-slate-900 text-white cursor-pointer"
+                className="cursor-pointer"
               >
+                {testing && <Loader2 className="w-4 h-4 animate-spin" />}
                 {testing ? 'Menguji...' : 'Uji Koordinat'}
               </Button>
             </div>
 
-            {testResult && (
+            {testing && <Skeleton className="h-12 w-full" />}
+
+            {!testing && testResult && (
               <div
-                className={`p-3.5 rounded-2xl border text-xs font-medium ${
+                className={`p-3.5 rounded-lg border text-xs font-medium ${
                   testResult.isValid
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-red-50 border-red-200 text-red-900'
                 }`}
               >
                 {testResult.message}
@@ -291,129 +336,216 @@ export function SuperAdminConfigManager({
         </Card>
       </div>
 
-      <Card className="rounded-3xl border-slate-200 overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="text-lg font-extrabold">Titik Lokasi Kerja</CardTitle>
-          </div>
+      <Card className="overflow-hidden py-0 gap-0">
+        <CardHeader className="px-5 py-4 border-b border-border flex flex-row items-center justify-between gap-4">
+          <CardTitle className="text-base font-bold">Titik Lokasi Kerja</CardTitle>
           <Button
             type="button"
+            size="sm"
             onClick={openCreate}
-            className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+            className="cursor-pointer"
           >
-            <Plus className="w-4 h-4 mr-1.5" />
+            <Plus className="w-4 h-4" />
             Tambah Lokasi
           </Button>
         </CardHeader>
 
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-slate-50/80">
-              <TableHead className="font-bold">Lokasi</TableHead>
-              <TableHead className="font-bold">Kategori</TableHead>
-              <TableHead className="font-bold">Koordinat & Radius</TableHead>
-              <TableHead className="font-bold">Status</TableHead>
-              <TableHead className="font-bold text-right">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {locations.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-12 text-sm text-slate-500">
-                  Belum ada titik lokasi kerja terdaftar.
-                </TableCell>
-              </TableRow>
-            ) : (
-              locations.map((loc) => (
-                <TableRow key={loc.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-2 font-bold text-slate-900">
-                      <MapPin className="w-4 h-4 text-emerald-600" />
-                      <span>{loc.name}</span>
-                    </div>
+        <div className="md:hidden divide-y divide-border">
+          {locations.length === 0 ? (
+            <div className="py-10 px-4 text-center text-sm text-muted-foreground">
+              Belum ada titik lokasi kerja terdaftar.
+            </div>
+          ) : (
+            locations.map((loc) => (
+              <div key={loc.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-foreground">{loc.name}</div>
                     {loc.address && (
-                      <div className="text-xs text-slate-500 mt-0.5">{loc.address}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">{loc.address}</div>
                     )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className="text-[11px]">
-                      {LOCATION_TYPE_LABELS[loc.type] ?? loc.type}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-xs font-mono">
-                    <div>
-                      {loc.latitude}, {loc.longitude}
-                    </div>
-                    <div className="text-emerald-700 font-sans font-semibold mt-0.5">
-                      Radius: {loc.radiusMeters} m
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <form method="POST" action="/super-admin/config">
-                      <input type="hidden" name="_action" value="toggle_location" />
-                      <input type="hidden" name="location_id" value={loc.id} />
-                      <button type="submit" className="cursor-pointer">
-                        <Badge
-                          variant="outline"
-                          className={
-                            loc.isActive
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          }
-                        >
-                          {loc.isActive ? 'Aktif' : 'Nonaktif'}
-                        </Badge>
-                      </button>
-                    </form>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1.5">
-                      <Button
-                        type="button"
+                  </div>
+                  <form
+                    method="POST"
+                    action="/super-admin/config"
+                    onSubmit={() => setTogglingLocationId(loc.id)}
+                  >
+                    <input type="hidden" name="_action" value="toggle_location" />
+                    <input type="hidden" name="location_id" value={loc.id} />
+                    <button
+                      type="submit"
+                      disabled={togglingLocationId === loc.id}
+                      className="cursor-pointer disabled:opacity-60"
+                    >
+                      <Badge
                         variant="outline"
-                        size="sm"
-                        onClick={() => openEdit(loc)}
-                        className="h-8 px-2.5 rounded-lg cursor-pointer"
+                        className={
+                          loc.isActive
+                            ? 'bg-accent text-accent-foreground border-primary/20'
+                            : 'bg-muted text-muted-foreground'
+                        }
                       >
-                        <Edit className="w-3.5 h-3.5" />
-                      </Button>
+                        {togglingLocationId === loc.id
+                          ? 'Mengubah...'
+                          : loc.isActive
+                            ? 'Aktif'
+                            : 'Nonaktif'}
+                      </Badge>
+                    </button>
+                  </form>
+                </div>
+
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <div>{LOCATION_TYPE_LABELS[loc.type] ?? loc.type}</div>
+                  <div className="font-mono">
+                    {loc.latitude}, {loc.longitude} (radius {loc.radiusMeters} m)
+                  </div>
+                </div>
+
+                <div className="flex gap-2 pt-2 border-t border-border">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openEdit(loc)}
+                    className="flex-1 min-h-10 cursor-pointer"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                    Ubah
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDeleteTarget(loc)}
+                    className="min-h-10 text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/60">
+                <TableHead>Lokasi</TableHead>
+                <TableHead>Kategori</TableHead>
+                <TableHead>Koordinat &amp; Radius</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Aksi</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {locations.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center py-12 text-sm text-muted-foreground">
+                    Belum ada titik lokasi kerja terdaftar.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                locations.map((loc) => (
+                  <TableRow key={loc.id}>
+                    <TableCell className="whitespace-normal">
+                      <div className="flex items-center gap-2 font-semibold text-foreground">
+                        <MapPin className="w-4 h-4 text-primary shrink-0" />
+                        <span>{loc.name}</span>
+                      </div>
+                      {loc.address && (
+                        <div className="text-xs text-muted-foreground mt-0.5">{loc.address}</div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">
+                        {LOCATION_TYPE_LABELS[loc.type] ?? loc.type}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs font-mono">
+                      <div>
+                        {loc.latitude}, {loc.longitude}
+                      </div>
+                      <div className="text-primary font-sans font-medium mt-0.5">
+                        Radius: {loc.radiusMeters} m
+                      </div>
+                    </TableCell>
+                    <TableCell>
                       <form
                         method="POST"
                         action="/super-admin/config"
-                        onSubmit={(e) => {
-                          if (!window.confirm(`Hapus lokasi "${loc.name}"?`)) {
-                            e.preventDefault();
-                          }
-                        }}
+                        onSubmit={() => setTogglingLocationId(loc.id)}
                       >
-                        <input type="hidden" name="_action" value="delete_location" />
+                        <input type="hidden" name="_action" value="toggle_location" />
                         <input type="hidden" name="location_id" value={loc.id} />
-                        <Button
+                        <button
                           type="submit"
+                          disabled={togglingLocationId === loc.id}
+                          className="cursor-pointer disabled:opacity-60"
+                        >
+                          <Badge
+                            variant="outline"
+                            className={
+                              loc.isActive
+                                ? 'bg-accent text-accent-foreground border-primary/20'
+                                : 'bg-muted text-muted-foreground'
+                            }
+                          >
+                            {togglingLocationId === loc.id
+                              ? 'Mengubah...'
+                              : loc.isActive
+                                ? 'Aktif'
+                                : 'Nonaktif'}
+                          </Badge>
+                        </button>
+                      </form>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          type="button"
                           variant="outline"
                           size="sm"
-                          className="h-8 px-2.5 rounded-lg text-rose-600 border-rose-200 hover:bg-rose-50 cursor-pointer"
+                          onClick={() => openEdit(loc)}
+                          className="cursor-pointer"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setDeleteTarget(loc)}
+                          aria-label={`Hapus ${loc.name}`}
+                          className="text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </Button>
-                      </form>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </Card>
 
-      <Dialog open={modalMode !== null} onOpenChange={(o) => !o && setModalMode(null)}>
-        <DialogContent className="max-w-lg rounded-3xl">
+      <Dialog open={modalMode !== null} onOpenChange={(o) => !savingLocation && !o && setModalMode(null)}>
+        <DialogContent className="max-w-lg" showCloseButton={!savingLocation}>
           <DialogHeader>
             <DialogTitle>
               {modalMode === 'edit' ? 'Ubah Titik Lokasi Kerja' : 'Tambah Titik Lokasi Kerja'}
             </DialogTitle>
           </DialogHeader>
-          <form method="POST" action="/super-admin/config" className="space-y-4">
+          <form
+            method="POST"
+            action="/super-admin/config"
+            onSubmit={() => setSavingLocation(true)}
+            className="space-y-4"
+          >
             <input
               type="hidden"
               name="_action"
@@ -423,22 +555,21 @@ export function SuperAdminConfigManager({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Nama Lokasi *</Label>
+                <Label className="text-sm font-medium">Nama lokasi *</Label>
                 <Input
                   name="name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="rounded-xl"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Kategori *</Label>
+                <Label className="text-sm font-medium">Kategori *</Label>
                 <select
                   name="type"
                   value={type}
                   onChange={(e) => setType(e.target.value as LocationType)}
-                  className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                  className="w-full h-10 rounded-lg border border-input bg-card px-3 text-sm"
                 >
                   <option value="KANTOR_INDUK">Kantor Induk</option>
                   <option value="WILKER">Wilayah Kerja (Wilker)</option>
@@ -449,7 +580,7 @@ export function SuperAdminConfigManager({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Latitude *</Label>
+                <Label className="text-sm font-medium">Latitude *</Label>
                 <Input
                   name="latitude"
                   type="number"
@@ -457,11 +588,11 @@ export function SuperAdminConfigManager({
                   required
                   value={latitude}
                   onChange={(e) => setLatitude(e.target.value)}
-                  className="rounded-xl font-mono text-xs"
+                  className="font-mono text-sm"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Longitude *</Label>
+                <Label className="text-sm font-medium">Longitude *</Label>
                 <Input
                   name="longitude"
                   type="number"
@@ -469,11 +600,11 @@ export function SuperAdminConfigManager({
                   required
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
-                  className="rounded-xl font-mono text-xs"
+                  className="font-mono text-sm"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Radius (m) *</Label>
+                <Label className="text-sm font-medium">Radius (m) *</Label>
                 <Input
                   name="radius_meters"
                   type="number"
@@ -482,20 +613,20 @@ export function SuperAdminConfigManager({
                   required
                   value={radiusMeters}
                   onChange={(e) => setRadiusMeters(e.target.value)}
-                  className="rounded-xl"
+                  className="font-mono"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={detectCurrentForForm}
-                className="rounded-xl text-xs cursor-pointer"
+                className="text-xs cursor-pointer"
               >
-                <LocateFixed className="w-3.5 h-3.5 mr-1.5" />
+                <LocateFixed className="w-3.5 h-3.5" />
                 Ambil Koordinat Perangkat Ini
               </Button>
               <Input
@@ -503,28 +634,27 @@ export function SuperAdminConfigManager({
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="Kode (opsional)"
-                className="w-36 h-8 rounded-xl text-xs"
+                className="w-36 h-8 text-xs font-mono"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold uppercase">Alamat (Opsional)</Label>
+              <Label className="text-sm font-medium">Alamat (opsional)</Label>
               <Input
                 name="address"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="rounded-xl"
               />
             </div>
 
-            <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
               <input
                 type="checkbox"
                 name="is_active"
                 value="1"
                 checked={isActive}
                 onChange={(e) => setIsActive(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                className="w-4 h-4 rounded border-input accent-primary"
               />
               <span>Lokasi aktif digunakan untuk validasi</span>
             </label>
@@ -533,21 +663,36 @@ export function SuperAdminConfigManager({
               <Button
                 type="button"
                 variant="outline"
+                disabled={savingLocation}
                 onClick={() => setModalMode(null)}
-                className="rounded-xl cursor-pointer"
+                className="cursor-pointer"
               >
                 Batal
               </Button>
               <Button
                 type="submit"
-                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                disabled={savingLocation}
+                className="cursor-pointer"
               >
-                Simpan
+                {savingLocation && <Loader2 className="w-4 h-4 animate-spin" />}
+                {savingLocation ? 'Menyimpan...' : 'Simpan'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Hapus Titik Lokasi Kerja"
+        description={`Titik lokasi "${deleteTarget?.name ?? ''}" akan dihapus dari sistem geofence. Lanjutkan?`}
+        actionUrl="/super-admin/config"
+        hiddenFields={{
+          _action: 'delete_location',
+          location_id: deleteTarget?.id ?? '',
+        }}
+      />
     </div>
   );
 }

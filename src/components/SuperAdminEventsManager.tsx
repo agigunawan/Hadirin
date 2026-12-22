@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Check,
   Download,
   FileText,
+  Loader2,
   Monitor,
   PenTool,
   QrCode,
@@ -12,6 +13,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -39,6 +41,8 @@ import {
   EVENT_STATUS_LABELS,
   type EventStatus,
 } from '@/lib/enums';
+import { toast } from '@/lib/toast';
+import { usePageshowReset } from '@/lib/use-pageshow-reset';
 
 export interface SuperAdminEventRow extends PimpinanModalTarget {
   roomName: string;
@@ -73,9 +77,18 @@ export function SuperAdminEventsManager({
 }: SuperAdminEventsManagerProps) {
   const [rows, setRows] = useState(initialEvents);
   const [rejectTarget, setRejectTarget] = useState<SuperAdminEventRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SuperAdminEventRow | null>(null);
   const [rejectionNote, setRejectionNote] = useState('');
   const [pimpinanTarget, setPimpinanTarget] = useState<PimpinanModalTarget | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+
+  const resetSubmitting = useCallback(() => {
+    setApprovingId(null);
+    setRejecting(false);
+  }, []);
+  usePageshowReset(resetSubmitting);
 
   const handleToggleStatus = async (ev: SuperAdminEventRow) => {
     setTogglingId(ev.id);
@@ -95,11 +108,16 @@ export function SuperAdminEventsManager({
             item.id === ev.id ? { ...item, status: json.status! } : item
           )
         );
+        toast.success(
+          json.status === 'APPROVED'
+            ? 'Sesi presensi berhasil dibuka.'
+            : 'Sesi presensi berhasil ditutup.'
+        );
       } else {
-        window.alert(json.message ?? 'Gagal mengubah status kegiatan.');
+        toast.error(json.message ?? 'Gagal mengubah status kegiatan.');
       }
     } catch {
-      window.alert('Kesalahan jaringan saat mengubah status.');
+      toast.error('Kesalahan jaringan saat mengubah status.');
     } finally {
       setTogglingId(null);
     }
@@ -108,10 +126,10 @@ export function SuperAdminEventsManager({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-          Verifikasi & Kelola Kegiatan
+        <h1 className="text-2xl sm:text-[26px] font-extrabold text-foreground tracking-tight">
+          Verifikasi &amp; Kelola Kegiatan
         </h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted-foreground mt-1">
           Persetujuan pengajuan ruang rapat, kontrol buka/tutup presensi, dan pengesahan SPJ.
         </p>
       </div>
@@ -126,10 +144,10 @@ export function SuperAdminEventsManager({
             <a
               key={tab.key || 'all'}
               href={href}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
                 active
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-card text-muted-foreground border-border hover:bg-muted hover:text-foreground'
               }`}
             >
               {tab.label}
@@ -138,37 +156,187 @@ export function SuperAdminEventsManager({
         })}
       </div>
 
-      <Card className="rounded-3xl border-slate-200 overflow-hidden">
+      <div className="md:hidden space-y-3">
+        {rows.length === 0 ? (
+          <Card className="py-0">
+            <div className="py-10 px-4 text-center text-sm text-muted-foreground">
+              Tidak ada kegiatan pada kategori ini.
+            </div>
+          </Card>
+        ) : (
+          rows.map((ev) => (
+            <Card key={ev.id} className="py-0">
+              <div className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-foreground">{ev.title}</div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {ev.roomName} — <span className="font-mono">{ev.eventDate}</span> ({ev.timeRange})
+                    </div>
+                    <div className="text-xs font-medium text-primary mt-1">
+                      {ev.workUnit} ({ev.creatorName})
+                    </div>
+                  </div>
+                  <Badge variant="outline" className={EVENT_STATUS_BADGE_CLASSES[ev.status]}>
+                    {EVENT_STATUS_LABELS[ev.status]}
+                  </Badge>
+                </div>
+
+                {ev.status === 'REJECTED' && ev.rejectionNote && (
+                  <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                    <strong>Alasan ditolak:</strong> {ev.rejectionNote}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                  {(ev.status === 'APPROVED' || ev.status === 'CLOSED') ? (
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={ev.status === 'APPROVED'}
+                        disabled={togglingId === ev.id}
+                        onCheckedChange={() => handleToggleStatus(ev)}
+                      />
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {ev.status === 'APPROVED' ? 'Dibuka' : 'Ditutup'}
+                      </span>
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+
+                  <a
+                    href={`/admin-tim-kerja/events/${encodeURIComponent(ev.id)}/monitor`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted text-foreground text-xs font-semibold"
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    {ev.attendeeCount} Peserta
+                  </a>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-border">
+                  {ev.status === 'PENDING' && (
+                    <>
+                      <form
+                        method="POST"
+                        action="/super-admin/events"
+                        onSubmit={() => setApprovingId(ev.id)}
+                      >
+                        <input type="hidden" name="_action" value="approve" />
+                        <input type="hidden" name="event_id" value={ev.id} />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={approvingId === ev.id}
+                          className="cursor-pointer"
+                        >
+                          {approvingId === ev.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Check className="w-3.5 h-3.5" />
+                          )}
+                          {approvingId === ev.id ? 'Menyetujui...' : 'Setujui'}
+                        </Button>
+                      </form>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setRejectionNote('');
+                          setRejectTarget(ev);
+                        }}
+                        className="text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        Tolak
+                      </Button>
+                    </>
+                  )}
+                  {ev.status === 'APPROVED' && (
+                    <a
+                      href={`/display/${encodeURIComponent(ev.qrToken)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md bg-foreground text-background text-xs font-medium"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      Display
+                    </a>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPimpinanTarget(ev)}
+                    className="text-xs cursor-pointer"
+                  >
+                    <PenTool className="w-3.5 h-3.5" />
+                    Pimpinan
+                  </Button>
+                  <a
+                    href={`/api/events/${encodeURIComponent(ev.id)}/export-excel`}
+                    data-astro-reload
+                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-primary/20 text-primary bg-accent text-xs font-medium"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    XLSX
+                  </a>
+                  <a
+                    href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
+                    data-astro-reload
+                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    PDF
+                  </a>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDeleteTarget(ev)}
+                    aria-label={`Hapus ${ev.title}`}
+                    className="text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          ))
+        )}
+      </div>
+
+      <Card className="hidden md:block overflow-hidden py-0">
         <Table>
           <TableHeader>
-            <TableRow className="bg-slate-50/80">
-              <TableHead className="font-bold">Kegiatan & Pengaju</TableHead>
-              <TableHead className="font-bold">Status & Sesi</TableHead>
-              <TableHead className="font-bold text-center">Peserta</TableHead>
-              <TableHead className="font-bold text-right">Aksi</TableHead>
+            <TableRow className="bg-muted/60">
+              <TableHead>Kegiatan &amp; Pengaju</TableHead>
+              <TableHead>Status &amp; Sesi</TableHead>
+              <TableHead className="text-center">Peserta</TableHead>
+              <TableHead className="text-right">Aksi</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={4} className="text-center py-12 text-sm text-slate-500">
+                <TableCell colSpan={4} className="text-center py-12 text-sm text-muted-foreground">
                   Tidak ada kegiatan pada kategori ini.
                 </TableCell>
               </TableRow>
             ) : (
               rows.map((ev) => (
                 <TableRow key={ev.id}>
-                  <TableCell className="align-top max-w-md">
-                    <div className="font-bold text-slate-900">{ev.title}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {ev.roomName} • {ev.eventDate} • {ev.timeRange}
+                  <TableCell className="align-top max-w-md whitespace-normal">
+                    <div className="font-semibold text-foreground">{ev.title}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      {ev.roomName} — <span className="font-mono">{ev.eventDate}</span> ({ev.timeRange})
                     </div>
-                    <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+                    <div className="text-xs font-medium text-primary mt-1">
                       {ev.workUnit} ({ev.creatorName})
                     </div>
                     {ev.status === 'REJECTED' && ev.rejectionNote && (
-                      <div className="mt-2 p-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
-                        <strong>Alasan Ditolak:</strong> {ev.rejectionNote}
+                      <div className="mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                        <strong>Alasan ditolak:</strong> {ev.rejectionNote}
                       </div>
                     )}
                   </TableCell>
@@ -185,7 +353,7 @@ export function SuperAdminEventsManager({
                           disabled={togglingId === ev.id}
                           onCheckedChange={() => handleToggleStatus(ev)}
                         />
-                        <span className="text-xs font-medium text-slate-600">
+                        <span className="text-xs font-medium text-muted-foreground">
                           {ev.status === 'APPROVED' ? 'Dibuka' : 'Ditutup'}
                         </span>
                       </div>
@@ -195,7 +363,7 @@ export function SuperAdminEventsManager({
                   <TableCell className="align-top text-center">
                     <a
                       href={`/admin-tim-kerja/events/${encodeURIComponent(ev.id)}/monitor`}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-800 text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted hover:bg-accent text-foreground text-xs font-semibold font-mono"
                     >
                       <Monitor className="w-3.5 h-3.5" />
                       {ev.attendeeCount}
@@ -206,16 +374,25 @@ export function SuperAdminEventsManager({
                     <div className="flex flex-wrap justify-end gap-1.5">
                       {ev.status === 'PENDING' && (
                         <>
-                          <form method="POST" action="/super-admin/events">
+                          <form
+                            method="POST"
+                            action="/super-admin/events"
+                            onSubmit={() => setApprovingId(ev.id)}
+                          >
                             <input type="hidden" name="_action" value="approve" />
                             <input type="hidden" name="event_id" value={ev.id} />
                             <Button
                               type="submit"
                               size="sm"
-                              className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                              disabled={approvingId === ev.id}
+                              className="text-xs cursor-pointer"
                             >
-                              <Check className="w-3.5 h-3.5 mr-1" />
-                              Setujui
+                              {approvingId === ev.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5" />
+                              )}
+                              {approvingId === ev.id ? 'Menyetujui...' : 'Setujui'}
                             </Button>
                           </form>
                           <Button
@@ -226,9 +403,9 @@ export function SuperAdminEventsManager({
                               setRejectionNote('');
                               setRejectTarget(ev);
                             }}
-                            className="h-8 px-3 rounded-lg text-rose-600 border-rose-200 hover:bg-rose-50 text-xs font-bold cursor-pointer"
+                            className="text-destructive border-destructive/20 hover:bg-destructive/10 text-xs cursor-pointer"
                           >
-                            <X className="w-3.5 h-3.5 mr-1" />
+                            <X className="w-3.5 h-3.5" />
                             Tolak
                           </Button>
                         </>
@@ -239,7 +416,7 @@ export function SuperAdminEventsManager({
                           href={`/display/${encodeURIComponent(ev.qrToken)}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md bg-foreground text-background text-xs font-medium"
                         >
                           <QrCode className="w-3.5 h-3.5" />
                           Display
@@ -251,16 +428,16 @@ export function SuperAdminEventsManager({
                         variant="outline"
                         size="sm"
                         onClick={() => setPimpinanTarget(ev)}
-                        className="h-8 px-2.5 rounded-lg text-xs cursor-pointer"
+                        className="text-xs cursor-pointer"
                       >
-                        <PenTool className="w-3.5 h-3.5 mr-1" />
+                        <PenTool className="w-3.5 h-3.5" />
                         Pimpinan
                       </Button>
 
                       <a
                         href={`/api/events/${encodeURIComponent(ev.id)}/export-excel`}
                         data-astro-reload
-                        className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 text-xs font-semibold"
+                        className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-primary/20 text-primary bg-accent text-xs font-medium"
                       >
                         <Download className="w-3.5 h-3.5" />
                         XLSX
@@ -269,32 +446,22 @@ export function SuperAdminEventsManager({
                       <a
                         href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
                         data-astro-reload
-                        className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 text-xs font-semibold"
+                        className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         PDF
                       </a>
 
-                      <form
-                        method="POST"
-                        action="/super-admin/events"
-                        onSubmit={(e) => {
-                          if (!window.confirm(`Hapus permanen kegiatan "${ev.title}"?`)) {
-                            e.preventDefault();
-                          }
-                        }}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteTarget(ev)}
+                        aria-label={`Hapus ${ev.title}`}
+                        className="text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
                       >
-                        <input type="hidden" name="_action" value="delete" />
-                        <input type="hidden" name="event_id" value={ev.id} />
-                        <Button
-                          type="submit"
-                          variant="outline"
-                          size="sm"
-                          className="h-8 px-2.5 rounded-lg text-rose-600 border-rose-200 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </form>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -304,16 +471,21 @@ export function SuperAdminEventsManager({
         </Table>
       </Card>
 
-      <Dialog open={rejectTarget !== null} onOpenChange={(o) => !o && setRejectTarget(null)}>
-        <DialogContent className="max-w-md rounded-3xl">
+      <Dialog open={rejectTarget !== null} onOpenChange={(o) => !rejecting && !o && setRejectTarget(null)}>
+        <DialogContent className="max-w-md" showCloseButton={!rejecting}>
           <DialogHeader>
             <DialogTitle>Tolak Pengajuan Kegiatan</DialogTitle>
           </DialogHeader>
-          <form method="POST" action="/super-admin/events" className="space-y-4">
+          <form
+            method="POST"
+            action="/super-admin/events"
+            onSubmit={() => setRejecting(true)}
+            className="space-y-4"
+          >
             <input type="hidden" name="_action" value="reject" />
             <input type="hidden" name="event_id" value={rejectTarget?.id ?? ''} />
-            <p className="text-xs text-slate-600">
-              Tuliskan alasan penolakan untuk <strong>{rejectTarget?.title}</strong>:
+            <p className="text-sm text-muted-foreground">
+              Tuliskan alasan penolakan untuk <strong className="text-foreground">{rejectTarget?.title}</strong>:
             </p>
             <Textarea
               name="rejection_note"
@@ -321,29 +493,43 @@ export function SuperAdminEventsManager({
               rows={3}
               value={rejectionNote}
               onChange={(e) => setRejectionNote(e.target.value)}
-              placeholder="Contoh: Ruang rapat bentrok dengan rapat pimpinan..."
-              className="rounded-xl"
+              placeholder="Contoh: Ruang rapat bentrok dengan rapat pimpinan"
             />
             <DialogFooter className="gap-2">
               <Button
                 type="button"
                 variant="outline"
+                disabled={rejecting}
                 onClick={() => setRejectTarget(null)}
-                className="rounded-xl cursor-pointer"
+                className="cursor-pointer"
               >
                 Batal
               </Button>
               <Button
                 type="submit"
                 variant="destructive"
-                className="rounded-xl font-bold cursor-pointer"
+                disabled={rejecting}
+                className="cursor-pointer"
               >
-                Konfirmasi Tolak
+                {rejecting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {rejecting ? 'Memproses...' : 'Konfirmasi Tolak'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Hapus Kegiatan Permanen"
+        description={`Kegiatan "${deleteTarget?.title ?? ''}" beserta daftar hadirnya akan dihapus permanen. Lanjutkan?`}
+        actionUrl="/super-admin/events"
+        hiddenFields={{
+          _action: 'delete',
+          event_id: deleteTarget?.id ?? '',
+        }}
+      />
 
       <PimpinanModal
         event={pimpinanTarget}
@@ -351,7 +537,9 @@ export function SuperAdminEventsManager({
         onClose={() => setPimpinanTarget(null)}
         onSaved={() => {
           setPimpinanTarget(null);
-          window.location.reload();
+          const url = new URL(window.location.href);
+          url.searchParams.set('success', 'Pengesahan pimpinan kegiatan berhasil disimpan.');
+          window.location.assign(url.toString());
         }}
       />
     </div>

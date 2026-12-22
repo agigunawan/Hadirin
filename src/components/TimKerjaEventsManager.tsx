@@ -14,6 +14,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import {
   Table,
@@ -76,6 +77,7 @@ export function TimKerjaEventsManager({
   totalPages,
 }: TimKerjaEventsManagerProps) {
   const [pimpinanTarget, setPimpinanTarget] = useState<PimpinanModalTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TimKerjaEventRow | null>(null);
 
   const buildPageUrl = (targetPage: number) => {
     const params = new URLSearchParams();
@@ -90,39 +92,39 @@ export function TimKerjaEventsManager({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-2xl sm:text-[26px] font-extrabold text-foreground tracking-tight">
             Daftar Kegiatan
           </h1>
-          <p className="text-sm text-slate-500">
-            Ajukan jadwal rapat, tayangkan QR Display Mode, dan pantau kehadiran peserta.
+          <p className="text-sm text-muted-foreground mt-1">
+            Ajukan jadwal rapat, tayangkan QR Display Mode, dan pantau kehadiran Peserta.
           </p>
         </div>
         <a
           href="/admin-tim-kerja/events/create"
-          className="inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-colors"
+          className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-lg bg-primary hover:bg-[#065f46] text-primary-foreground text-sm font-semibold transition-colors self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           Ajukan Kegiatan Baru
         </a>
       </div>
 
-      <Card className="rounded-3xl border-slate-200">
+      <Card className="py-0">
         <CardContent className="p-4">
           <form method="GET" action="/admin-tim-kerja/events" className="flex flex-col md:flex-row gap-3">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
               <Input
                 name="search"
                 defaultValue={filters.search}
                 placeholder="Cari judul kegiatan, tim kerja, atau ruang rapat..."
-                className="pl-10 h-10 rounded-xl"
+                className="pl-10"
               />
             </div>
 
             <select
               name="status"
               defaultValue={filters.status}
-              className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
+              className="h-10 rounded-lg border border-input bg-card px-3 text-sm"
             >
               <option value="">Semua Status</option>
               <option value="PENDING">Menunggu Persetujuan</option>
@@ -135,7 +137,7 @@ export function TimKerjaEventsManager({
               <select
                 name="work_unit"
                 defaultValue={filters.workUnit}
-                className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                className="h-10 rounded-lg border border-input bg-card px-3 text-sm"
               >
                 <option value="">Semua Tim Kerja</option>
                 {workUnits.map((unit) => (
@@ -146,27 +148,148 @@ export function TimKerjaEventsManager({
               </select>
             )}
 
-            <Button type="submit" variant="outline" className="h-10 rounded-xl cursor-pointer">
+            <Button type="submit" variant="outline" className="cursor-pointer">
               Filter
             </Button>
           </form>
         </CardContent>
       </Card>
 
-      <Card className="rounded-3xl border-slate-200 overflow-hidden">
+      <div className="md:hidden space-y-3">
+        {events.length === 0 ? (
+          <Card className="py-0">
+            <div className="py-10 px-4 text-center text-sm text-muted-foreground">
+              Belum ada kegiatan yang sesuai dengan filter.
+            </div>
+          </Card>
+        ) : (
+          events.map((ev) => {
+            const canDelete = isSuperAdmin || ev.status === 'PENDING' || ev.status === 'REJECTED';
+            return (
+              <Card key={ev.id} className="py-0">
+                <div className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-foreground">{ev.title}</div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        {ev.roomName} — <span className="font-mono">{ev.eventDate}</span> ({ev.timeRange})
+                      </div>
+                      <div className="text-xs font-medium text-primary mt-1">{ev.workUnit}</div>
+                    </div>
+                    <Badge variant="outline" className={EVENT_STATUS_BADGE_CLASSES[ev.status]}>
+                      {EVENT_STATUS_LABELS[ev.status]}
+                    </Badge>
+                  </div>
+
+                  {ev.status === 'REJECTED' && ev.rejectionNote && (
+                    <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                      <strong>Alasan ditolak:</strong> {ev.rejectionNote}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-border">
+                    {ev.status === 'APPROVED' && (
+                      <>
+                        <a
+                          href={`/display/${encodeURIComponent(ev.qrToken)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md bg-foreground text-background text-xs font-medium"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          Display
+                        </a>
+                        <a
+                          href={`/presensi/${encodeURIComponent(ev.qrToken)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-border bg-card text-xs font-medium"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Form
+                        </a>
+                      </>
+                    )}
+
+                    <a
+                      href={`/admin-tim-kerja/events/${encodeURIComponent(ev.id)}/monitor`}
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-border bg-card text-xs font-medium"
+                    >
+                      <Monitor className="w-3.5 h-3.5" />
+                      Monitor ({ev.attendeeCount})
+                    </a>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPimpinanTarget(ev)}
+                      className="text-xs cursor-pointer"
+                    >
+                      <PenTool className="w-3.5 h-3.5" />
+                      Pimpinan
+                    </Button>
+
+                    <a
+                      href={`/admin-tim-kerja/events/${encodeURIComponent(ev.id)}/edit`}
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-border bg-card text-xs font-medium"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                      Ubah
+                    </a>
+
+                    <a
+                      href={`/api/events/${encodeURIComponent(ev.id)}/export-excel`}
+                      data-astro-reload
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-primary/20 text-primary bg-accent text-xs font-medium"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      XLSX
+                    </a>
+
+                    <a
+                      href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
+                      data-astro-reload
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      PDF
+                    </a>
+
+                    {canDelete && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteTarget(ev)}
+                        aria-label={`Hapus ${ev.title}`}
+                        className="text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            );
+          })
+        )}
+      </div>
+
+      <Card className="hidden md:block overflow-hidden py-0">
         <Table>
           <TableHeader>
-            <TableRow className="bg-slate-50/80">
-              <TableHead className="font-bold">Kegiatan & Jadwal</TableHead>
-              <TableHead className="font-bold">Status</TableHead>
-              <TableHead className="font-bold text-center">Peserta</TableHead>
-              <TableHead className="font-bold text-right">Aksi</TableHead>
+            <TableRow className="bg-muted/60">
+              <TableHead>Kegiatan &amp; Jadwal</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-center">Peserta</TableHead>
+              <TableHead className="text-right">Aksi</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {events.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={4} className="text-center py-12 text-slate-500 text-sm">
+                <TableCell colSpan={4} className="text-center py-12 text-muted-foreground text-sm">
                   Belum ada kegiatan yang sesuai dengan filter.
                 </TableCell>
               </TableRow>
@@ -175,17 +298,17 @@ export function TimKerjaEventsManager({
                 const canDelete = isSuperAdmin || ev.status === 'PENDING' || ev.status === 'REJECTED';
                 return (
                   <TableRow key={ev.id}>
-                    <TableCell className="align-top max-w-md">
-                      <div className="font-bold text-slate-900">{ev.title}</div>
-                      <div className="text-xs text-slate-500 mt-1">
-                        {ev.roomName} • {ev.eventDate} • {ev.timeRange}
+                    <TableCell className="align-top max-w-md whitespace-normal">
+                      <div className="font-semibold text-foreground">{ev.title}</div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        {ev.roomName} — <span className="font-mono">{ev.eventDate}</span> ({ev.timeRange})
                       </div>
-                      <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+                      <div className="text-xs font-medium text-primary mt-1">
                         {ev.workUnit}
                       </div>
                       {ev.status === 'REJECTED' && ev.rejectionNote && (
-                        <div className="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
-                          <strong>Alasan Ditolak:</strong> {ev.rejectionNote}
+                        <div className="mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                          <strong>Alasan ditolak:</strong> {ev.rejectionNote}
                         </div>
                       )}
                     </TableCell>
@@ -193,7 +316,7 @@ export function TimKerjaEventsManager({
                     <TableCell className="align-top">
                       <Badge
                         variant="outline"
-                        className={`rounded-full font-semibold ${EVENT_STATUS_BADGE_CLASSES[ev.status]}`}
+                        className={EVENT_STATUS_BADGE_CLASSES[ev.status]}
                       >
                         {EVENT_STATUS_LABELS[ev.status]}
                       </Badge>
@@ -202,7 +325,7 @@ export function TimKerjaEventsManager({
                     <TableCell className="align-top text-center">
                       <a
                         href={`/admin-tim-kerja/events/${encodeURIComponent(ev.id)}/monitor`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-800 hover:text-emerald-700 text-xs font-bold"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted hover:bg-accent text-foreground text-xs font-semibold font-mono"
                       >
                         <Monitor className="w-3.5 h-3.5" />
                         {ev.attendeeCount}
@@ -218,7 +341,7 @@ export function TimKerjaEventsManager({
                               target="_blank"
                               rel="noreferrer"
                               title="Display Mode Proyektor"
-                              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md bg-foreground text-background text-xs font-medium hover:opacity-90"
                             >
                               <QrCode className="w-3.5 h-3.5" />
                               Display
@@ -228,7 +351,7 @@ export function TimKerjaEventsManager({
                               target="_blank"
                               rel="noreferrer"
                               title="Buka Form Presensi"
-                              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-border bg-card text-xs font-medium hover:bg-muted"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                               Form
@@ -238,7 +361,7 @@ export function TimKerjaEventsManager({
 
                         <a
                           href={`/admin-tim-kerja/events/${encodeURIComponent(ev.id)}/monitor`}
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-border bg-card text-xs font-medium hover:bg-muted"
                         >
                           <Monitor className="w-3.5 h-3.5" />
                           Monitor
@@ -249,15 +372,15 @@ export function TimKerjaEventsManager({
                           variant="outline"
                           size="sm"
                           onClick={() => setPimpinanTarget(ev)}
-                          className="h-8 px-2.5 rounded-lg text-xs cursor-pointer"
+                          className="text-xs cursor-pointer"
                         >
-                          <PenTool className="w-3.5 h-3.5 mr-1" />
+                          <PenTool className="w-3.5 h-3.5" />
                           Pimpinan
                         </Button>
 
                         <a
                           href={`/admin-tim-kerja/events/${encodeURIComponent(ev.id)}/edit`}
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-border bg-card text-xs font-medium hover:bg-muted"
                         >
                           <Edit className="w-3.5 h-3.5" />
                           Ubah
@@ -266,7 +389,7 @@ export function TimKerjaEventsManager({
                         <a
                           href={`/api/events/${encodeURIComponent(ev.id)}/export-excel`}
                           data-astro-reload
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 text-xs font-semibold hover:bg-emerald-100"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-primary/20 text-primary bg-accent text-xs font-medium hover:bg-accent/70"
                         >
                           <Download className="w-3.5 h-3.5" />
                           XLSX
@@ -275,33 +398,23 @@ export function TimKerjaEventsManager({
                         <a
                           href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
                           data-astro-reload
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 text-xs font-semibold hover:bg-rose-100"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium hover:bg-red-100"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           PDF
                         </a>
 
                         {canDelete && (
-                          <form
-                            method="POST"
-                            action="/admin-tim-kerja/events"
-                            onSubmit={(e) => {
-                              if (!window.confirm(`Hapus kegiatan "${ev.title}"?`)) {
-                                e.preventDefault();
-                              }
-                            }}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDeleteTarget(ev)}
+                            aria-label={`Hapus ${ev.title}`}
+                            className="text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
                           >
-                            <input type="hidden" name="_action" value="delete" />
-                            <input type="hidden" name="event_id" value={ev.id} />
-                            <Button
-                              type="submit"
-                              variant="outline"
-                              size="sm"
-                              className="h-8 px-2.5 rounded-lg text-rose-600 border-rose-200 hover:bg-rose-50 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                          </form>
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
                         )}
                       </div>
                     </TableCell>
@@ -311,33 +424,33 @@ export function TimKerjaEventsManager({
             )}
           </TableBody>
         </Table>
-
-        {totalPages > 1 && (
-          <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
-            <span>
-              Halaman {page} dari {totalPages}
-            </span>
-            <div className="flex gap-2">
-              {page > 1 && (
-                <a
-                  href={buildPageUrl(page - 1)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold"
-                >
-                  Sebelumnya
-                </a>
-              )}
-              {page < totalPages && (
-                <a
-                  href={buildPageUrl(page + 1)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold"
-                >
-                  Berikutnya
-                </a>
-              )}
-            </div>
-          </div>
-        )}
       </Card>
+
+      {totalPages > 1 && (
+        <div className="px-4 py-3 rounded-xl border border-border bg-card flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>
+            Halaman {page} dari {totalPages}
+          </span>
+          <div className="flex gap-2">
+            {page > 1 && (
+              <a
+                href={buildPageUrl(page - 1)}
+                className="px-3.5 py-2 rounded-lg border border-border bg-card hover:bg-muted text-foreground font-medium"
+              >
+                Sebelumnya
+              </a>
+            )}
+            {page < totalPages && (
+              <a
+                href={buildPageUrl(page + 1)}
+                className="px-3.5 py-2 rounded-lg border border-border bg-card hover:bg-muted text-foreground font-medium"
+              >
+                Berikutnya
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       <PimpinanModal
         event={pimpinanTarget}
@@ -345,7 +458,21 @@ export function TimKerjaEventsManager({
         onClose={() => setPimpinanTarget(null)}
         onSaved={() => {
           setPimpinanTarget(null);
-          window.location.reload();
+          const url = new URL(window.location.href);
+          url.searchParams.set('success', 'Pengesahan pimpinan kegiatan berhasil disimpan.');
+          window.location.assign(url.toString());
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Hapus Kegiatan"
+        description={`Kegiatan "${deleteTarget?.title ?? ''}" akan dihapus. Lanjutkan?`}
+        actionUrl="/admin-tim-kerja/events"
+        hiddenFields={{
+          _action: 'delete',
+          event_id: deleteTarget?.id ?? '',
         }}
       />
     </div>

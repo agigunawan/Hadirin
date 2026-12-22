@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { Edit, Plus, Search, Trash2, Users } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { Edit, Loader2, Plus, Search, Trash2, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -20,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { usePageshowReset } from '@/lib/use-pageshow-reset';
 
 export interface TimKerjaUserRow {
   id: string;
@@ -52,12 +54,17 @@ export function SuperAdminUsersManager({
 }: SuperAdminUsersManagerProps) {
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [editing, setEditing] = useState<TimKerjaUserRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TimKerjaUserRow | null>(null);
+  const [submittingModal, setSubmittingModal] = useState(false);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [workUnit, setWorkUnit] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
+
+  const resetSubmitting = useCallback(() => setSubmittingModal(false), []);
+  usePageshowReset(resetSubmitting);
 
   const openCreate = () => {
     setEditing(null);
@@ -85,10 +92,10 @@ export function SuperAdminUsersManager({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Tata Kelola Akun Admin Tim Kerja
+          <h1 className="text-2xl sm:text-[26px] font-extrabold text-foreground tracking-tight">
+            Akun Admin Tim Kerja
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-muted-foreground mt-1">
             Kelola akun penanggung jawab tim kerja pengaju kegiatan rapat.
           </p>
         </div>
@@ -96,46 +103,50 @@ export function SuperAdminUsersManager({
         <Button
           type="button"
           onClick={openCreate}
-          className="h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
+          className="cursor-pointer self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4 mr-2" />
+          <Plus className="w-4 h-4" />
           Tambah Akun Tim Kerja
         </Button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="rounded-3xl border-slate-200">
+        <Card className="py-0">
           <CardContent className="p-5">
-            <div className="text-xs font-bold uppercase text-slate-400">Total Akun</div>
-            <div className="text-2xl font-black text-slate-900 mt-1">{stats.totalUsers}</div>
+            <div className="text-xs font-medium text-muted-foreground">Total Akun</div>
+            <div className="text-2xl sm:text-[28px] font-bold text-foreground font-mono tabular-nums mt-1">
+              {stats.totalUsers}
+            </div>
           </CardContent>
         </Card>
-        <Card className="rounded-3xl border-slate-200">
+        <Card className="py-0">
           <CardContent className="p-5">
-            <div className="text-xs font-bold uppercase text-slate-400">Tim Kerja Aktif</div>
-            <div className="text-2xl font-black text-slate-900 mt-1">{stats.totalUnits}</div>
+            <div className="text-xs font-medium text-muted-foreground">Tim Kerja Aktif</div>
+            <div className="text-2xl sm:text-[28px] font-bold text-foreground font-mono tabular-nums mt-1">
+              {stats.totalUnits}
+            </div>
           </CardContent>
         </Card>
-        <Card className="rounded-3xl border-slate-200">
+        <Card className="py-0">
           <CardContent className="p-5">
-            <div className="text-xs font-bold uppercase text-slate-400">Kegiatan Diajukan</div>
-            <div className="text-2xl font-black text-slate-900 mt-1">
+            <div className="text-xs font-medium text-muted-foreground">Kegiatan Diajukan</div>
+            <div className="text-2xl sm:text-[28px] font-bold text-foreground font-mono tabular-nums mt-1">
               {stats.totalEventsByTimKerja}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card className="rounded-3xl border-slate-200">
+      <Card className="py-0">
         <CardContent className="p-4">
           <form method="GET" action="/super-admin/users" className="flex flex-col md:flex-row gap-3">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
               <Input
                 name="search"
                 defaultValue={filters.search}
                 placeholder="Cari nama, username, email, atau tim kerja..."
-                className="pl-10 h-10 rounded-xl"
+                className="pl-10"
               />
             </div>
 
@@ -143,7 +154,7 @@ export function SuperAdminUsersManager({
               <select
                 name="work_unit"
                 defaultValue={filters.workUnit}
-                className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                className="h-10 rounded-lg border border-input bg-card px-3 text-sm"
               >
                 <option value="">Semua Tim Kerja</option>
                 {distinctUnits.map((unit) => (
@@ -154,28 +165,82 @@ export function SuperAdminUsersManager({
               </select>
             )}
 
-            <Button type="submit" variant="outline" className="h-10 rounded-xl cursor-pointer">
+            <Button type="submit" variant="outline" className="cursor-pointer">
               Filter
             </Button>
           </form>
         </CardContent>
       </Card>
 
-      <Card className="rounded-3xl border-slate-200 overflow-hidden">
+      <div className="md:hidden space-y-3">
+        {users.length === 0 ? (
+          <Card className="py-0">
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              Belum ada akun Admin Tim Kerja.
+            </CardContent>
+          </Card>
+        ) : (
+          users.map((row) => (
+            <Card key={row.id} className="py-0">
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-foreground">{row.name}</div>
+                    <div className="text-xs font-mono text-muted-foreground">@{row.username}</div>
+                  </div>
+                  <Badge variant="outline" className="bg-accent text-accent-foreground border-primary/20">
+                    {row.workUnit || '-'}
+                  </Badge>
+                </div>
+
+                <div className="text-xs text-muted-foreground flex flex-wrap justify-between gap-2">
+                  <span>{row.email || 'Email tidak diisi'}</span>
+                  <span className="font-mono font-medium text-foreground">{row.eventsCount} kegiatan</span>
+                </div>
+
+                <div className="flex items-center gap-2 pt-2 border-t border-border">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openEdit(row)}
+                    className="flex-1 min-h-10 cursor-pointer"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                    Ubah
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDeleteTarget(row)}
+                    className="min-h-10 text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </div>
+
+      <Card className="hidden md:block overflow-hidden py-0">
         <Table>
           <TableHeader>
-            <TableRow className="bg-slate-50/80">
-              <TableHead className="font-bold">Nama & Username</TableHead>
-              <TableHead className="font-bold">Tim Kerja</TableHead>
-              <TableHead className="font-bold">Email</TableHead>
-              <TableHead className="font-bold text-center">Kegiatan</TableHead>
-              <TableHead className="font-bold text-right">Aksi</TableHead>
+            <TableRow className="bg-muted/60">
+              <TableHead>Nama &amp; Username</TableHead>
+              <TableHead>Tim Kerja</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead className="text-center">Kegiatan</TableHead>
+              <TableHead className="text-right">Aksi</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {users.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-12 text-sm text-slate-500">
+                <TableCell colSpan={5} className="text-center py-12 text-sm text-muted-foreground">
                   Belum ada akun Admin Tim Kerja.
                 </TableCell>
               </TableRow>
@@ -183,19 +248,19 @@ export function SuperAdminUsersManager({
               users.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>
-                    <div className="flex items-center gap-2 font-bold text-slate-900">
-                      <Users className="w-4 h-4 text-emerald-600" />
+                    <div className="flex items-center gap-2 font-semibold text-foreground">
+                      <Users className="w-4 h-4 text-primary" />
                       <span>{row.name}</span>
                     </div>
-                    <div className="text-xs font-mono text-slate-500">@{row.username}</div>
+                    <div className="text-xs font-mono text-muted-foreground">@{row.username}</div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="bg-emerald-50 text-emerald-800 border-emerald-200">
+                    <Badge variant="outline" className="bg-accent text-accent-foreground border-primary/20">
                       {row.workUnit || '-'}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-xs text-slate-600">{row.email || '-'}</TableCell>
-                  <TableCell className="text-center text-xs font-bold">{row.eventsCount}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{row.email || '-'}</TableCell>
+                  <TableCell className="text-center text-xs font-mono font-semibold">{row.eventsCount}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1.5">
                       <Button
@@ -203,30 +268,20 @@ export function SuperAdminUsersManager({
                         variant="outline"
                         size="sm"
                         onClick={() => openEdit(row)}
-                        className="h-8 px-2.5 rounded-lg cursor-pointer"
+                        className="cursor-pointer"
                       >
                         <Edit className="w-3.5 h-3.5" />
                       </Button>
-                      <form
-                        method="POST"
-                        action="/super-admin/users"
-                        onSubmit={(e) => {
-                          if (!window.confirm(`Hapus akun "${row.name}" (@${row.username})?`)) {
-                            e.preventDefault();
-                          }
-                        }}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteTarget(row)}
+                        aria-label={`Hapus ${row.name}`}
+                        className="text-destructive border-destructive/20 hover:bg-destructive/10 cursor-pointer"
                       >
-                        <input type="hidden" name="_action" value="delete" />
-                        <input type="hidden" name="user_id" value={row.id} />
-                        <Button
-                          type="submit"
-                          variant="outline"
-                          size="sm"
-                          className="h-8 px-2.5 rounded-lg text-rose-600 border-rose-200 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </form>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -236,14 +291,19 @@ export function SuperAdminUsersManager({
         </Table>
       </Card>
 
-      <Dialog open={modalMode !== null} onOpenChange={(o) => !o && setModalMode(null)}>
-        <DialogContent className="max-w-md rounded-3xl">
+      <Dialog open={modalMode !== null} onOpenChange={(o) => !submittingModal && !o && setModalMode(null)}>
+        <DialogContent className="max-w-md" showCloseButton={!submittingModal}>
           <DialogHeader>
             <DialogTitle>
               {modalMode === 'edit' ? 'Ubah Akun Tim Kerja' : 'Tambah Akun Tim Kerja'}
             </DialogTitle>
           </DialogHeader>
-          <form method="POST" action="/super-admin/users" className="space-y-4">
+          <form
+            method="POST"
+            action="/super-admin/users"
+            onSubmit={() => setSubmittingModal(true)}
+            className="space-y-4"
+          >
             <input
               type="hidden"
               name="_action"
@@ -252,55 +312,52 @@ export function SuperAdminUsersManager({
             {editing && <input type="hidden" name="user_id" value={editing.id} />}
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold uppercase">Nama Penanggung Jawab *</Label>
+              <Label className="text-sm font-medium">Nama penanggung jawab *</Label>
               <Input
                 name="name"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="rounded-xl"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Username *</Label>
+                <Label className="text-sm font-medium">Username *</Label>
                 <Input
                   name="username"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="timker1"
-                  className="rounded-xl"
+                  className="font-mono"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Email (Opsional)</Label>
+                <Label className="text-sm font-medium">Email (opsional)</Label>
                 <Input
                   name="email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="rounded-xl"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold uppercase">Nama Seksi / Tim Kerja *</Label>
+              <Label className="text-sm font-medium">Nama seksi / tim kerja *</Label>
               <Input
                 name="work_unit"
                 required
                 value={workUnit}
                 onChange={(e) => setWorkUnit(e.target.value)}
-                className="rounded-xl"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">
-                  Password {modalMode === 'create' ? '*' : '(Opsional)'}
+                <Label className="text-sm font-medium">
+                  Kata sandi {modalMode === 'create' ? '*' : '(opsional)'}
                 </Label>
                 <Input
                   name="password"
@@ -310,11 +367,10 @@ export function SuperAdminUsersManager({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Min. 8 karakter"
-                  className="rounded-xl"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase">Konfirmasi Password</Label>
+                <Label className="text-sm font-medium">Konfirmasi kata sandi</Label>
                 <Input
                   name="password_confirmation"
                   type="password"
@@ -322,7 +378,6 @@ export function SuperAdminUsersManager({
                   required={modalMode === 'create' || password.length > 0}
                   value={passwordConfirm}
                   onChange={(e) => setPasswordConfirm(e.target.value)}
-                  className="rounded-xl"
                 />
               </div>
             </div>
@@ -331,21 +386,36 @@ export function SuperAdminUsersManager({
               <Button
                 type="button"
                 variant="outline"
+                disabled={submittingModal}
                 onClick={() => setModalMode(null)}
-                className="rounded-xl cursor-pointer"
+                className="cursor-pointer"
               >
                 Batal
               </Button>
               <Button
                 type="submit"
-                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                disabled={submittingModal}
+                className="cursor-pointer"
               >
-                Simpan
+                {submittingModal && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submittingModal ? 'Menyimpan...' : 'Simpan'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Hapus Akun Tim Kerja"
+        description={`Akun "${deleteTarget?.name ?? ''}" (@${deleteTarget?.username ?? ''}) akan dihapus dari sistem. Lanjutkan?`}
+        actionUrl="/super-admin/users"
+        hiddenFields={{
+          _action: 'delete',
+          user_id: deleteTarget?.id ?? '',
+        }}
+      />
     </div>
   );
 }

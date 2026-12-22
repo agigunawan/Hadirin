@@ -89,15 +89,17 @@ const formattedTime = record
 
 <GuestLayout title={record ? record.event.title : 'Tautan Tidak Valid'}>
   {state === 'invalid' && (
-    <div class="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-200/80 text-center">
-      <h2 class="text-xl font-extrabold text-slate-900">Tautan Tidak Valid</h2>
-      <p class="text-xs text-slate-500 mt-2">
-        Kode QR atau tautan presensi yang Anda akses tidak terdaftar di sistem.
-      </p>
-      <div class="mt-6">
+    <div class="bg-card rounded-xl p-6 sm:p-8 border border-border text-center space-y-4">
+      <div class="space-y-1.5">
+        <h2 class="text-xl font-extrabold text-foreground tracking-tight">Tautan Tidak Valid</h2>
+        <p class="text-sm text-muted-foreground">
+          Kode QR atau tautan presensi yang Anda akses tidak terdaftar di sistem.
+        </p>
+      </div>
+      <div>
         <a
           href="/login"
-          class="inline-flex items-center justify-center px-6 py-3 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+          class="inline-flex items-center justify-center min-h-12 px-5 py-2.5 rounded-lg bg-primary hover:bg-[#065f46] text-primary-foreground text-sm font-semibold transition-colors"
         >
           Menuju Halaman Login
         </a>
@@ -106,16 +108,21 @@ const formattedTime = record
   )}
 
   {state === 'closed' && record && (
-    <div class="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-200/80 text-center">
-      <h2 class="text-xl font-extrabold text-slate-900">Sesi Presensi Ditutup</h2>
-      <p class="text-xs text-slate-500 mt-2">
-        Sesi daftar hadir untuk kegiatan ini berstatus{' '}
-        <strong>{EVENT_STATUS_LABELS[record.event.status as EventStatus] ?? record.event.status}</strong>.
-      </p>
-      <div class="mt-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left">
-        <div class="text-xs font-bold text-slate-800">{record.event.title}</div>
-        <div class="text-[11px] text-slate-500 mt-1">
-          {formattedDate} • {formattedTime}
+    <div class="bg-card rounded-xl p-6 sm:p-8 border border-border space-y-5">
+      <div class="text-center space-y-1.5">
+        <h2 class="text-xl font-extrabold text-foreground tracking-tight">Sesi Presensi Ditutup</h2>
+        <p class="text-sm text-muted-foreground">
+          Sesi daftar hadir untuk kegiatan ini berstatus{' '}
+          <strong class="text-foreground">
+            {EVENT_STATUS_LABELS[record.event.status as EventStatus] ?? record.event.status}
+          </strong>
+          .
+        </p>
+      </div>
+      <div class="p-4 rounded-lg bg-muted/60 border border-border space-y-1">
+        <div class="text-sm font-semibold text-foreground">{record.event.title}</div>
+        <div class="text-xs text-muted-foreground">
+          {formattedDate} — <span class="font-mono">{formattedTime}</span>
         </div>
       </div>
     </div>

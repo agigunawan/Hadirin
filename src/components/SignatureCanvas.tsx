@@ -94,43 +94,41 @@ export function SignatureCanvas({
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-          {label} <span className="text-rose-500">*</span>
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium text-foreground">
+          {label} <span className="text-destructive">*</span>
         </span>
         <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={handleUndo}
-            className="h-11 px-3.5 text-xs rounded-xl cursor-pointer"
+            className="min-h-12 min-w-12 px-4 text-xs rounded-lg cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5 mr-1" />
+            <RotateCcw className="w-3.5 h-3.5" />
             Urungkan
           </Button>
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={handleClear}
-            className="h-11 px-3.5 text-xs rounded-xl text-rose-600 hover:text-rose-700 cursor-pointer"
+            className="min-h-12 min-w-12 px-4 text-xs rounded-lg text-destructive hover:text-destructive cursor-pointer"
           >
-            <Trash2 className="w-3.5 h-3.5 mr-1" />
+            <Trash2 className="w-3.5 h-3.5" />
             Hapus
           </Button>
         </div>
       </div>
 
-      <div className="relative rounded-2xl border-2 border-dashed border-slate-300 bg-white overflow-hidden">
+      <div className="relative rounded-lg border border-dashed border-input bg-card overflow-hidden">
         <canvas
           ref={canvasRef}
           style={{ height: `${height}px`, touchAction: 'none' }}
           className="w-full block cursor-crosshair"
         />
         {!value && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
             Goreskan tanda tangan di area ini
           </div>
         )}

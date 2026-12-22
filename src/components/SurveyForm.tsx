@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Star } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import type { IkmRating } from '@/lib/enums';
+import { usePageshowReset } from '@/lib/use-pageshow-reset';
 
 interface SurveyFormProps {
   token: string;
@@ -15,38 +16,38 @@ interface SurveyFormProps {
 
 const RATINGS: Array<{
   value: IkmRating;
+  score: string;
   label: string;
   subtitle: string;
-  emoji: string;
   activeClass: string;
 }> = [
   {
     value: 'SANGAT_BAIK',
+    score: '4',
     label: 'Sangat Baik',
     subtitle: 'Sangat memuaskan',
-    emoji: '🌟',
-    activeClass: 'border-amber-500 bg-amber-50/80 ring-2 ring-amber-500/30',
+    activeClass: 'border-primary bg-accent text-accent-foreground ring-2 ring-primary/20',
   },
   {
     value: 'BAIK',
+    score: '3',
     label: 'Baik',
     subtitle: 'Sesuai ekspektasi',
-    emoji: '👍',
-    activeClass: 'border-emerald-500 bg-emerald-50/80 ring-2 ring-emerald-500/30',
+    activeClass: 'border-primary bg-accent/60 text-foreground ring-2 ring-primary/20',
   },
   {
     value: 'CUKUP',
+    score: '2',
     label: 'Cukup',
     subtitle: 'Perlu perbaikan',
-    emoji: '😐',
-    activeClass: 'border-sky-500 bg-sky-50/80 ring-2 ring-sky-500/30',
+    activeClass: 'border-amber-600 bg-amber-50 text-amber-950 ring-2 ring-amber-500/20',
   },
   {
     value: 'KURANG',
+    score: '1',
     label: 'Kurang',
     subtitle: 'Tidak memuaskan',
-    emoji: '👎',
-    activeClass: 'border-rose-500 bg-rose-50/80 ring-2 ring-rose-500/30',
+    activeClass: 'border-destructive bg-red-50 text-red-950 ring-2 ring-destructive/20',
   },
 ];
 
@@ -57,24 +58,27 @@ export function SurveyForm({
   error,
 }: SurveyFormProps) {
   const [selected, setSelected] = useState<IkmRating>('SANGAT_BAIK');
+  const [submitting, setSubmitting] = useState(false);
+
+  const resetSubmitting = useCallback(() => setSubmitting(false), []);
+  usePageshowReset(resetSubmitting);
 
   return (
-    <Card className="rounded-3xl shadow-xl border-slate-200/80 text-center">
-      <CardContent className="p-6 md:p-8">
-        <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4 shadow-md shadow-amber-500/20">
-          <Star className="w-8 h-8" />
+    <Card className="rounded-xl border-border bg-card py-0">
+      <CardContent className="p-6 sm:p-8 space-y-6">
+        <div className="space-y-1.5 border-b border-border pb-5">
+          <div className="text-xs font-semibold text-primary">Langkah 2 dari 2</div>
+          <h2 className="text-xl font-extrabold text-foreground tracking-tight">
+            Evaluasi IKM Kegiatan
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Terima kasih <span className="font-semibold text-foreground">{attendeeName}</span>.
+            Berikan penilaian singkat Anda terhadap pelaksanaan kegiatan ini.
+          </p>
         </div>
 
-        <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-          Survei Kepuasan Pelayanan (IKM)
-        </h2>
-        <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-          Terima kasih Bapak/Ibu <span className="font-bold text-slate-700">{attendeeName}</span>.
-          Mohon luangkan 10 detik untuk menilai kualitas pelaksanaan kegiatan ini.
-        </p>
-
         {error && (
-          <Alert variant="destructive" className="mt-4 rounded-2xl bg-rose-50 border-rose-200 text-rose-800 text-left">
+          <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-900">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
@@ -82,54 +86,71 @@ export function SurveyForm({
         <form
           method="POST"
           action={`/presensi/${encodeURIComponent(token)}/survey/${encodeURIComponent(attendeeId)}`}
-          className="mt-8 space-y-6 text-left"
+          onSubmit={() => setSubmitting(true)}
+          className="space-y-6"
         >
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-3 text-center">
-              Bagaimana Tingkat Kepuasan Anda? <span className="text-rose-500">*</span>
+            <div className="text-sm font-medium text-foreground mb-3">
+              Tingkat kepuasan pelayanan <span className="text-destructive">*</span>
             </div>
             <input type="hidden" name="rating" value={selected} />
-            <div className="grid grid-cols-2 gap-3">
-              {RATINGS.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => setSelected(item.value)}
-                  className={`p-4 rounded-2xl border text-center transition-all cursor-pointer min-h-24 ${
-                    selected === item.value
-                      ? item.activeClass
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="text-3xl mb-1">{item.emoji}</div>
-                  <div className="text-xs font-extrabold text-slate-800">{item.label}</div>
-                  <div className="text-[10px] text-slate-400">{item.subtitle}</div>
-                </button>
-              ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {RATINGS.map((item) => {
+                const isSelected = selected === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setSelected(item.value)}
+                    className={`p-4 rounded-lg border text-left transition-colors cursor-pointer min-h-16 flex items-center gap-3.5 ${
+                      isSelected
+                        ? item.activeClass
+                        : 'border-border bg-card hover:bg-muted/60'
+                    }`}
+                  >
+                    <span
+                      className={`w-9 h-9 rounded-md font-mono text-sm font-bold flex items-center justify-center shrink-0 border ${
+                        isSelected
+                          ? 'bg-card border-current/20'
+                          : 'bg-muted border-border text-foreground'
+                      }`}
+                    >
+                      {item.score}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-foreground">{item.label}</div>
+                      <div className="text-xs text-muted-foreground">{item.subtitle}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="space-y-2">
             <label
               htmlFor="feedback"
-              className="block text-xs font-bold uppercase tracking-wider text-slate-700"
+              className="block text-sm font-medium text-foreground"
             >
-              Kritik, Saran & Masukan (Opsional)
+              Kritik, saran, dan masukan (opsional)
             </label>
             <Textarea
               id="feedback"
               name="feedback"
               rows={3}
-              placeholder="Tuliskan masukan untuk peningkatan kualitas kegiatan selanjutnya..."
-              className="rounded-2xl text-base"
+              placeholder="Tuliskan masukan untuk peningkatan kualitas kegiatan berikutnya"
+              className="text-base"
             />
           </div>
 
           <Button
             type="submit"
-            className="w-full h-14 rounded-2xl text-base font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl shadow-emerald-600/25 cursor-pointer"
+            size="lg"
+            disabled={submitting}
+            className="w-full font-semibold cursor-pointer"
           >
-            Simpan Evaluasi
+            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            {submitting ? 'Menyimpan Evaluasi...' : 'Simpan Evaluasi IKM'}
           </Button>
         </form>
       </CardContent>
