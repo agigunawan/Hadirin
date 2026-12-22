@@ -5,10 +5,11 @@ import { EventForm } from '@/components/EventForm';
 import { db } from '@/db';
 import { events, rooms } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
+import { getBookedRoomsForSlot } from '@/lib/collision';
 import { resolveConfigFields } from '@/lib/config-fields';
 import { parseEventFormData, validateEventInput } from '@/lib/event-validation';
 import { getClientIp } from '@/lib/request';
-import { getTomorrowDateString, minutesToTime } from '@/lib/time';
+import { getTomorrowDateString, minutesToTime, timeToMinutes } from '@/lib/time';
 
 const user = Astro.locals.user!;
 const isSuperAdmin = user.role === 'SUPER_ADMIN';
@@ -114,24 +115,35 @@ if (Astro.request.method === 'POST') {
     );
   }
 }
+
+const initialBookedRooms = scheduleLocked
+  ? {}
+  : await getBookedRoomsForSlot({
+      eventDate: initialValues.eventDate,
+      startMinutes: timeToMinutes(initialValues.startTime),
+      endMinutes: timeToMinutes(initialValues.endTime),
+      excludeEventId: event.id,
+    });
 ---
 
 <AppLayout title={`Ubah Kegiatan — ${event.title}`}>
   <div class="max-w-4xl mx-auto space-y-6">
     <div>
-      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">
+      <h1 class="text-2xl sm:text-[26px] font-extrabold text-foreground tracking-tight">
         Ubah Pengaturan Kegiatan
       </h1>
-      <p class="text-sm text-slate-500">{event.title}</p>
+      <p class="text-sm text-muted-foreground mt-1">{event.title}</p>
     </div>
 
     <EventForm
       client:load
       mode="edit"
       actionUrl={`/admin-tim-kerja/events/${encodeURIComponent(event.id)}/edit`}
+      eventId={event.id}
       rooms={activeRooms}
       minDate={enforceTomorrow ? getTomorrowDateString() : undefined}
       scheduleLocked={scheduleLocked}
+      initialBookedRooms={initialBookedRooms}
       initialValues={initialValues}
       errors={errors}
     />

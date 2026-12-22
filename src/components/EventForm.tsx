@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import type { BookedRoomInfo } from '@/lib/collision';
 import { CONFIG_FIELD_META, type ResolvedConfigFields } from '@/lib/config-fields';
+import { toast } from '@/lib/toast';
+import { usePageshowReset } from '@/lib/use-pageshow-reset';
 
 interface RoomOption {
   id: string;
@@ -16,9 +20,11 @@ interface RoomOption {
 interface EventFormProps {
   mode: 'create' | 'edit';
   actionUrl: string;
+  eventId?: string;
   rooms: RoomOption[];
   minDate?: string;
   scheduleLocked?: boolean;
+  initialBookedRooms?: Record<string, BookedRoomInfo>;
   initialValues: {
     title: string;
     roomId: string;
@@ -34,13 +40,91 @@ interface EventFormProps {
 export function EventForm({
   mode,
   actionUrl,
+  eventId,
   rooms,
   minDate,
   scheduleLocked = false,
+  initialBookedRooms = {},
   initialValues,
   errors = [],
 }: EventFormProps) {
   const [fields, setFields] = useState<ResolvedConfigFields>(initialValues.configFields);
+  const [roomId, setRoomId] = useState(initialValues.roomId);
+  const [eventDate, setEventDate] = useState(initialValues.eventDate);
+  const [startTime, setStartTime] = useState(initialValues.startTime);
+  const [endTime, setEndTime] = useState(initialValues.endTime);
+  const [bookedRooms, setBookedRooms] = useState<Record<string, BookedRoomInfo>>(initialBookedRooms);
+  const [checkingRooms, setCheckingRooms] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const isFirstScheduleRender = useRef(true);
+
+  const resetSubmitting = useCallback(() => setSubmitting(false), []);
+  usePageshowReset(resetSubmitting);
+
+  useEffect(() => {
+    if (scheduleLocked) return;
+    if (isFirstScheduleRender.current) {
+      isFirstScheduleRender.current = false;
+      return;
+    }
+
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(eventDate) ||
+      !/^\d{2}:\d{2}$/.test(startTime) ||
+      !/^\d{2}:\d{2}$/.test(endTime) ||
+      endTime <= startTime
+    ) {
+      setBookedRooms({});
+      return;
+    }
+
+    const controller = new AbortController();
+    setCheckingRooms(true);
+
+    const params = new URLSearchParams({
+      date: eventDate,
+      start: startTime,
+      end: endTime,
+    });
+    if (eventId) {
+      params.set('excludeEventId', eventId);
+    }
+
+    fetch(`/api/events/room-availability?${params.toString()}`, {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP error');
+        return res.json() as Promise<{ bookedRooms?: Record<string, BookedRoomInfo> }>;
+      })
+      .then((data) => {
+        const nextBooked = data?.bookedRooms ?? {};
+        setBookedRooms(nextBooked);
+        setRoomId((current) => {
+          if (current && nextBooked[current]) {
+            toast.info('Ruang rapat yang dipilih sudah terpakai pada jadwal ini. Silakan pilih ruang lain.');
+            return '';
+          }
+          return current;
+        });
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setBookedRooms({});
+        toast.error('Gagal memeriksa ketersediaan ruang rapat. Silakan coba lagi.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setCheckingRooms(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [eventDate, startTime, endTime, eventId, scheduleLocked]);
+
+  const bookedCount = rooms.filter((r) => Boolean(bookedRooms[r.id])).length;
+  const allRoomsBooked = !scheduleLocked && rooms.length > 0 && bookedCount === rooms.length;
 
   const toggleField = (key: keyof ResolvedConfigFields, checked: boolean) => {
     setFields((prev) => ({
@@ -50,9 +134,14 @@ export function EventForm({
   };
 
   return (
-    <form method="POST" action={actionUrl} className="space-y-6">
+    <form
+      method="POST"
+      action={actionUrl}
+      onSubmit={() => setSubmitting(true)}
+      className="space-y-6"
+    >
       {errors.length > 0 && (
-        <Alert variant="destructive" className="rounded-2xl bg-rose-50 border-rose-200 text-rose-800">
+        <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-900">
           <AlertDescription>
             <ul className="list-disc list-inside space-y-1 text-xs font-medium">
               {errors.map((err, idx) => (
@@ -64,23 +153,23 @@ export function EventForm({
       )}
 
       {scheduleLocked && (
-        <Alert className="rounded-2xl bg-amber-50 border-amber-200 text-amber-800">
+        <Alert className="bg-amber-50 border-amber-200 text-amber-900">
           <AlertDescription className="text-xs font-medium">
-            Kegiatan sudah disetujui/ditutup — jadwal, jam, dan ruang rapat terkunci bagi Admin Tim Kerja. Anda tetap dapat memperbarui judul, tim kerja, dan kolom presensi.
+            Kegiatan sudah disetujui atau ditutup — jadwal, jam, dan ruang rapat terkunci bagi Admin Tim Kerja. Anda tetap dapat memperbarui judul, tim kerja, dan kolom formulir presensi.
           </AlertDescription>
         </Alert>
       )}
 
-      <Card className="rounded-3xl shadow-sm border-slate-200">
-        <CardHeader>
-          <CardTitle className="text-lg font-extrabold">
+      <Card className="py-0 gap-0">
+        <CardHeader className="px-5 py-4 border-b border-border">
+          <CardTitle className="text-base font-bold">
             {mode === 'create' ? 'Informasi Kegiatan Baru' : 'Pengaturan Kegiatan'}
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="title" className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Nama Kegiatan / Rapat *
+        <CardContent className="p-5 sm:p-6 space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="title" className="text-sm font-medium">
+              Nama kegiatan / rapat *
             </Label>
             <Input
               id="title"
@@ -88,38 +177,56 @@ export function EventForm({
               required
               defaultValue={initialValues.title}
               placeholder="Contoh: Rapat Koordinasi Kekarantinaan Kesehatan Pelabuhan"
-              className="h-11 rounded-xl"
+              className="h-11"
             />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="room_id" className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Ruang Rapat *
+            <div className="space-y-1.5">
+              <Label htmlFor="room_id" className="text-sm font-medium">
+                Ruang rapat *
               </Label>
               <select
                 id="room_id"
                 name="room_id"
                 required
                 disabled={scheduleLocked}
-                defaultValue={initialValues.roomId}
-                className="w-full h-11 rounded-xl border border-input bg-background px-3 text-sm disabled:opacity-60"
+                value={roomId}
+                onChange={(e) => setRoomId(e.target.value)}
+                className="w-full h-11 rounded-lg border border-input bg-card px-3 text-sm disabled:opacity-60"
               >
                 <option value="">-- Pilih Ruang Rapat --</option>
-                {rooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    {room.name} {room.capacity ? `(Kapasitas ${room.capacity})` : ''}
-                  </option>
-                ))}
+                {rooms.map((room) => {
+                  const booked = bookedRooms[room.id];
+                  const isBooked = Boolean(booked) && !scheduleLocked;
+                  return (
+                    <option key={room.id} value={room.id} disabled={isBooked}>
+                      {room.name}
+                      {room.capacity ? ` (Kapasitas ${room.capacity})` : ''}
+                      {isBooked ? ` — Sudah dipakai (${booked.timeRange})` : ''}
+                    </option>
+                  );
+                })}
               </select>
               {scheduleLocked && (
                 <input type="hidden" name="room_id" value={initialValues.roomId} />
               )}
+              {!scheduleLocked && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {checkingRooms
+                    ? 'Memeriksa ketersediaan ruang rapat...'
+                    : allRoomsBooked
+                      ? 'Semua ruang rapat sudah terpakai pada tanggal dan jam ini. Silakan ubah jadwal.'
+                      : bookedCount > 0
+                        ? `${bookedCount} ruang rapat tidak dapat dipilih karena sudah terpakai pada jadwal tersebut.`
+                        : 'Seluruh ruang rapat tersedia untuk jadwal terpilih.'}
+                </p>
+              )}
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="work_unit" className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Tim Kerja / Unit Penyelenggara *
+            <div className="space-y-1.5">
+              <Label htmlFor="work_unit" className="text-sm font-medium">
+                Tim kerja / unit penyelenggara *
               </Label>
               <Input
                 id="work_unit"
@@ -127,15 +234,15 @@ export function EventForm({
                 required
                 defaultValue={initialValues.workUnit}
                 placeholder="Contoh: Tim Kerja Pengawasan Alat Angkut"
-                className="h-11 rounded-xl"
+                className="h-11"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="event_date" className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Tanggal Pelaksanaan *
+            <div className="space-y-1.5">
+              <Label htmlFor="event_date" className="text-sm font-medium">
+                Tanggal pelaksanaan *
               </Label>
               <Input
                 id="event_date"
@@ -144,14 +251,15 @@ export function EventForm({
                 required
                 min={scheduleLocked ? undefined : minDate}
                 readOnly={scheduleLocked}
-                defaultValue={initialValues.eventDate}
-                className="h-11 rounded-xl"
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+                className="h-11 font-mono"
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="start_time" className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Jam Mulai *
+            <div className="space-y-1.5">
+              <Label htmlFor="start_time" className="text-sm font-medium">
+                Jam mulai *
               </Label>
               <Input
                 id="start_time"
@@ -159,14 +267,15 @@ export function EventForm({
                 type="time"
                 required
                 readOnly={scheduleLocked}
-                defaultValue={initialValues.startTime}
-                className="h-11 rounded-xl"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="h-11 font-mono"
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="end_time" className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Jam Selesai *
+            <div className="space-y-1.5">
+              <Label htmlFor="end_time" className="text-sm font-medium">
+                Jam selesai *
               </Label>
               <Input
                 id="end_time"
@@ -174,31 +283,32 @@ export function EventForm({
                 type="time"
                 required
                 readOnly={scheduleLocked}
-                defaultValue={initialValues.endTime}
-                className="h-11 rounded-xl"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="h-11 font-mono"
               />
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <Card className="rounded-3xl shadow-sm border-slate-200">
-        <CardHeader>
-          <CardTitle className="text-lg font-extrabold">
+      <Card className="py-0 gap-0">
+        <CardHeader className="px-5 py-4 border-b border-border">
+          <CardTitle className="text-base font-bold">
             Konfigurasi Kolom Formulir Presensi
           </CardTitle>
-          <p className="text-xs text-slate-500">
-            Tentukan kolom apa saja yang wajib diisi peserta saat memindai QR Code.
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Tentukan kolom apa saja yang wajib diisi Peserta saat memindai QR Code.
           </p>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <CardContent className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-3">
           {CONFIG_FIELD_META.map((item) => {
             const active = fields[item.key].enabled;
             return (
               <div
                 key={item.key}
-                className={`p-4 rounded-2xl border flex items-center justify-between gap-4 transition-colors ${
-                  active ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'
+                className={`p-4 rounded-lg border flex items-center justify-between gap-4 transition-colors ${
+                  active ? 'border-primary/40 bg-accent/50' : 'border-border bg-card'
                 }`}
               >
                 <input
@@ -207,8 +317,8 @@ export function EventForm({
                   value={active ? '1' : '0'}
                 />
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-slate-800">{item.label}</div>
-                  <div className="text-xs text-slate-500">{item.description}</div>
+                  <div className="text-sm font-semibold text-foreground">{item.label}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{item.description}</div>
                 </div>
                 <Switch
                   checked={active}
@@ -220,18 +330,24 @@ export function EventForm({
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <a
           href="/admin-tim-kerja/events"
-          className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="px-5 h-10 inline-flex items-center justify-center rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-muted"
         >
           Batal
         </a>
         <Button
           type="submit"
-          className="px-6 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+          disabled={submitting}
+          className="px-6 cursor-pointer"
         >
-          {mode === 'create' ? 'Ajukan Kegiatan' : 'Simpan Perubahan'}
+          {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+          {submitting
+            ? 'Menyimpan...'
+            : mode === 'create'
+              ? 'Ajukan Kegiatan'
+              : 'Simpan Perubahan'}
         </Button>
       </div>
     </form>
