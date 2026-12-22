@@ -58,31 +58,28 @@ const statusLabel = EVENT_STATUS_LABELS[event.status as EventStatus] ?? event.st
 ---
 
 <DisplayLayout title={`Display — ${event.title}`}>
-  <div class="h-screen w-screen flex flex-col justify-between p-6 md:p-10 relative overflow-hidden bg-radial from-slate-900 via-slate-950 to-black">
-    <div class="absolute -top-40 -left-40 w-96 h-96 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
-    <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl pointer-events-none" />
-
-    <header class="flex items-center justify-between border-b border-white/10 pb-5 relative z-30">
-      <div class="flex items-center gap-4">
-        <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-emerald-300 text-slate-950 flex items-center justify-center font-black shadow-xl shadow-emerald-500/30">
-          <svg class="w-9 h-9 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+  <div class="min-h-screen lg:h-screen w-full flex flex-col justify-between px-5 py-5 sm:px-8 sm:py-6 lg:px-12 lg:py-8 bg-[#0B1215] text-slate-50">
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="w-11 h-11 rounded-lg bg-[#059669] text-white flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </div>
-        <div>
-          <h1 class="text-2xl md:text-3xl font-black tracking-tight text-white flex items-center gap-2">
-            Hadir <span class="text-emerald-400">In</span>
-            <span class="text-sm font-semibold text-emerald-400 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/30">
+        <div class="min-w-0">
+          <div class="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2.5 flex-wrap">
+            <span>Hadir<span class="text-emerald-400">In</span></span>
+            <span class="text-xs font-semibold text-emerald-300 px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/30">
               Display Mode
             </span>
-          </h1>
-          <p class="text-sm text-slate-400 font-medium tracking-wide">
-            Balai Besar Kekarantinaan Kesehatan Tanjung Priok • Kemenkes RI
+          </div>
+          <p class="text-xs sm:text-sm text-slate-400 truncate">
+            Balai Besar Kekarantinaan Kesehatan Tanjung Priok
           </p>
         </div>
       </div>
 
-      <div class="flex items-center gap-6">
+      <div class="shrink-0">
         {event.status === 'APPROVED' ? (
           <LiveCounter
             client:load
@@ -95,72 +92,73 @@ const statusLabel = EVENT_STATUS_LABELS[event.status as EventStatus] ?? event.st
             }))}
           />
         ) : (
-          <div class="bg-white/10 backdrop-blur-md rounded-2xl px-5 py-3 border border-white/20 text-white">
-            <div class="text-[10px] uppercase tracking-widest text-slate-300 font-semibold">
-              Status Sesi
-            </div>
-            <div class="text-sm font-extrabold">{statusLabel}</div>
+          <div class="bg-[#121E24] rounded-lg px-4 py-2.5 border border-white/10">
+            <div class="text-xs text-slate-400 font-medium">Status Kegiatan</div>
+            <div class="text-sm font-bold text-white">{statusLabel}</div>
           </div>
         )}
       </div>
     </header>
 
-    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center my-auto relative z-10 py-4">
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center py-6 lg:py-4 max-w-7xl w-full mx-auto">
       <div class="lg:col-span-7 space-y-6">
         <div class="space-y-4">
           {event.status === 'APPROVED' ? (
-            <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-sm font-bold tracking-wide uppercase">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 text-sm font-semibold">
+              <span class="w-2 h-2 rounded-full bg-emerald-400" />
               Sesi Presensi Aktif
             </div>
           ) : (
-            <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-sm font-bold tracking-wide uppercase">
-              <span class="w-2.5 h-2.5 rounded-full bg-amber-400" />
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 text-sm font-semibold">
+              <span class="w-2 h-2 rounded-full bg-amber-400" />
               {statusLabel}
             </div>
           )}
 
-          <h2 class="text-3xl md:text-5xl font-black text-white leading-tight tracking-tight">
+          <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-[1.15] tracking-tight">
             {event.title}
-          </h2>
+          </h1>
 
-          <div class="flex flex-wrap gap-3 text-base text-slate-300 pt-1">
-            <div class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10">
-              <span>{roomName ?? '-'}</span>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div class="p-3.5 rounded-lg bg-[#121E24] border border-white/10">
+              <div class="text-xs text-slate-400">Ruang Rapat</div>
+              <div class="text-sm sm:text-base font-semibold text-white mt-0.5">{roomName ?? '-'}</div>
             </div>
-            <div class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10">
-              <span>{formattedDate}</span>
+            <div class="p-3.5 rounded-lg bg-[#121E24] border border-white/10">
+              <div class="text-xs text-slate-400">Tanggal</div>
+              <div class="text-sm sm:text-base font-semibold text-white mt-0.5">{formattedDate}</div>
             </div>
-            <div class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10">
-              <span>{formattedTime}</span>
+            <div class="p-3.5 rounded-lg bg-[#121E24] border border-white/10">
+              <div class="text-xs text-slate-400">Waktu</div>
+              <div class="text-sm sm:text-base font-semibold font-mono text-emerald-300 mt-0.5">{formattedTime}</div>
             </div>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
-            <div class="text-xs font-black text-emerald-400 uppercase mb-1">1. Pindai QR</div>
-            <div class="text-xs text-slate-300">Buka kamera HP atau scanner QR ke layar ini.</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div class="p-4 rounded-lg bg-[#121E24] border border-white/10">
+            <div class="text-sm font-semibold text-emerald-400 mb-1">1. Pindai QR</div>
+            <p class="text-xs sm:text-sm text-slate-300">Arahkan kamera ponsel ke kode QR di layar.</p>
           </div>
-          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
-            <div class="text-xs font-black text-emerald-400 uppercase mb-1">2. Isi Identitas</div>
-            <div class="text-xs text-slate-300">Lengkapi biodata kedinasan & tanda tangan digital.</div>
+          <div class="p-4 rounded-lg bg-[#121E24] border border-white/10">
+            <div class="text-sm font-semibold text-emerald-400 mb-1">2. Isi Kehadiran</div>
+            <p class="text-xs sm:text-sm text-slate-300">Lengkapi data Peserta, swafoto, dan tanda tangan.</p>
           </div>
-          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
-            <div class="text-xs font-black text-emerald-400 uppercase mb-1">3. Survei IKM</div>
-            <div class="text-xs text-slate-300">Berikan penilaian singkat kualitas layanan rapat.</div>
+          <div class="p-4 rounded-lg bg-[#121E24] border border-white/10">
+            <div class="text-sm font-semibold text-emerald-400 mb-1">3. Evaluasi IKM</div>
+            <p class="text-xs sm:text-sm text-slate-300">Berikan penilaian singkat kualitas layanan rapat.</p>
           </div>
         </div>
       </div>
 
       <div class="lg:col-span-5 flex flex-col items-center justify-center">
-        <div class="bg-white p-6 rounded-3xl shadow-2xl border-4 border-emerald-400/40 max-w-sm w-full flex flex-col items-center">
+        <div class="bg-white p-5 sm:p-6 rounded-2xl border border-white/20 max-w-sm w-full flex flex-col items-center text-slate-900">
           <div class="w-full aspect-square [&>svg]:w-full [&>svg]:h-full" set:html={qrSvg} />
-          <div class="mt-4 text-center">
-            <div class="text-xs font-bold uppercase tracking-wider text-emerald-700">
-              Pindai Untuk Presensi
+          <div class="mt-4 text-center w-full pt-3 border-t border-slate-200">
+            <div class="text-sm font-bold text-[#047857]">
+              Pindai untuk Presensi
             </div>
-            <div class="text-[11px] font-mono text-slate-500 mt-1 break-all">
+            <div class="text-xs font-mono text-slate-500 mt-1 break-all">
               {presensiUrl}
             </div>
           </div>
@@ -168,9 +166,9 @@ const statusLabel = EVENT_STATUS_LABELS[event.status as EventStatus] ?? event.st
       </div>
     </main>
 
-    <footer class="border-t border-white/10 pt-4 flex items-center justify-between text-xs text-slate-400 relative z-10">
-      <span>Unit Penyelenggara: {event.workUnit}</span>
-      <span>Sistem Presensi Digital Hadir In • BBKK Tanjung Priok</span>
+    <footer class="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+      <span>Unit penyelenggara: {event.workUnit}</span>
+      <span>Balai Besar Kekarantinaan Kesehatan Tanjung Priok</span>
     </footer>
   </div>
 </DisplayLayout>
