@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { usePageshowReset } from '@/lib/use-pageshow-reset';
+import { toast } from '@/lib/toast';
 
 export interface TimKerjaUserRow {
   id: string;
@@ -56,6 +57,7 @@ export function SuperAdminUsersManager({
   const [editing, setEditing] = useState<TimKerjaUserRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TimKerjaUserRow | null>(null);
   const [submittingModal, setSubmittingModal] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -67,6 +69,7 @@ export function SuperAdminUsersManager({
   usePageshowReset(resetSubmitting);
 
   const openCreate = () => {
+    setModalError('');
     setEditing(null);
     setName('');
     setUsername('');
@@ -78,6 +81,7 @@ export function SuperAdminUsersManager({
   };
 
   const openEdit = (row: TimKerjaUserRow) => {
+    setModalError('');
     setEditing(row);
     setName(row.name);
     setUsername(row.username);
@@ -291,7 +295,15 @@ export function SuperAdminUsersManager({
         </Table>
       </Card>
 
-      <Dialog open={modalMode !== null} onOpenChange={(o) => !submittingModal && !o && setModalMode(null)}>
+      <Dialog
+        open={modalMode !== null}
+        onOpenChange={(o) => {
+          if (!submittingModal && !o) {
+            setModalError('');
+            setModalMode(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-md" showCloseButton={!submittingModal}>
           <DialogHeader>
             <DialogTitle>
@@ -301,9 +313,40 @@ export function SuperAdminUsersManager({
           <form
             method="POST"
             action="/super-admin/users"
-            onSubmit={() => setSubmittingModal(true)}
+            data-astro-reload
+            onSubmit={(e) => {
+              setModalError('');
+              const normalizedUsername = username.trim().toLowerCase();
+              if (!/^[a-z0-9_-]+$/.test(normalizedUsername)) {
+                e.preventDefault();
+                const msg = 'Username hanya boleh huruf kecil, angka, tanda hubung (-), atau garis bawah (_).';
+                setModalError(msg);
+                toast.error(msg);
+                return;
+              }
+              if ((modalMode === 'create' || password.length > 0) && password.length < 8) {
+                e.preventDefault();
+                const msg = 'Kata sandi minimal 8 karakter.';
+                setModalError(msg);
+                toast.error(msg);
+                return;
+              }
+              if ((modalMode === 'create' || password.length > 0) && password !== passwordConfirm) {
+                e.preventDefault();
+                const msg = 'Konfirmasi kata sandi tidak cocok.';
+                setModalError(msg);
+                toast.error(msg);
+                return;
+              }
+              setSubmittingModal(true);
+            }}
             className="space-y-4"
           >
+            {modalError && (
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-medium">
+                {modalError}
+              </div>
+            )}
             <input
               type="hidden"
               name="_action"
@@ -328,7 +371,7 @@ export function SuperAdminUsersManager({
                   name="username"
                   required
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
                   placeholder="timker1"
                   className="font-mono"
                 />

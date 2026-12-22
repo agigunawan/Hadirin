@@ -112,6 +112,7 @@ export function AttendeeMonitorManager({
   const [signatureData, setSignatureData] = useState('');
 
   const openCreate = () => {
+    setModalError('');
     setEditing(null);
     setFullName('');
     setNipOrId('');
@@ -131,6 +132,7 @@ export function AttendeeMonitorManager({
   };
 
   const openEdit = (row: AttendeeRow) => {
+    setModalError('');
     setEditing(row);
     setFullName(row.fullName ?? '');
     setNipOrId(row.nipOrId ?? '');
@@ -243,7 +245,7 @@ export function AttendeeMonitorManager({
                 <div className="flex flex-wrap gap-1.5">
                   {row.bankAccountNo && (
                     <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200">
-                      Transport: {row.bankName}
+                      Transport: {row.bankName || 'Rekening'}
                     </Badge>
                   )}
                   {row.evaluationRating && (
@@ -335,7 +337,7 @@ export function AttendeeMonitorManager({
                       </Badge>
                       {row.bankAccountNo && (
                         <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200">
-                          Transport: {row.bankName}
+                          Transport: {row.bankName || 'Rekening'}
                         </Badge>
                       )}
                     </div>
@@ -458,6 +460,7 @@ export function AttendeeMonitorManager({
           <form
             method="POST"
             action={actionUrl}
+            data-astro-reload
             onSubmit={(e) => {
               setModalError('');
               if (modalMode === 'create' && !signatureData) {

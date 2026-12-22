@@ -16,6 +16,7 @@ import { minutesToTime } from '@/lib/time';
 const user = Astro.locals.user!;
 const isSuperAdmin = user.role === 'SUPER_ADMIN';
 const eventId = Astro.params.event ?? '';
+Astro.response.headers.set('Cache-Control', 'no-store');
 
 const found = await db
   .select({ event: events, roomName: rooms.name })

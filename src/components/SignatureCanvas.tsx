@@ -45,12 +45,17 @@ export function SignatureCanvas({
       if (data.length > 0) {
         pad.fromData(data);
       } else if (value) {
-        pad.fromDataURL(value).catch(() => {});
+        pad.fromDataURL(value).catch(() => { });
       }
     };
 
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => resizeCanvas())
+        : null;
+    observer?.observe(canvas);
 
     const handleEnd = () => {
       if (pad.isEmpty()) {
@@ -63,6 +68,7 @@ export function SignatureCanvas({
     pad.addEventListener('endStroke', handleEnd);
 
     return () => {
+      observer?.disconnect();
       window.removeEventListener('resize', resizeCanvas);
       pad.removeEventListener('endStroke', handleEnd);
       pad.off();

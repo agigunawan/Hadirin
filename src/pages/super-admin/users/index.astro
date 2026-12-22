@@ -8,6 +8,7 @@ import { getClientIp } from '@/lib/request';
 import { handleAdminUserAction } from '@/lib/services/super-admin';
 
 const currentUser = Astro.locals.user!;
+Astro.response.headers.set('Cache-Control', 'no-store');
 
 if (Astro.request.method === 'POST') {
   const outcome = await handleAdminUserAction({
