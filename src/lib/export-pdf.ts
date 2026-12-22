@@ -1,6 +1,16 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import pdfmake from 'pdfmake';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { parseDataUriImage, type LoadedExportData } from '@/lib/export-columns';
+import {
+  formatWib,
+  parseDataUriImage,
+  type LoadedExportData,
+} from '@/lib/export-columns';
+
+type AlignedTableCell = TableCell & {
+  verticalAlignment?: 'top' | 'middle' | 'bottom';
+};
 
 const HELVETICA_FONTS = {
   Helvetica: {
@@ -17,6 +27,29 @@ pdfmake.addFonts(HELVETICA_FONTS);
 pdfmake.setUrlAccessPolicy(() => false);
 // pdfmake 0.3 validates built-in standard font names through localAccessPolicy.
 pdfmake.setLocalAccessPolicy((filePath) => ALLOWED_STANDARD_FONTS.has(filePath));
+
+let cachedLogoDataUri: string | null | undefined;
+
+function getLogoDataUri(): string | null {
+  if (cachedLogoDataUri !== undefined) return cachedLogoDataUri;
+  const candidates = [
+    path.resolve(process.cwd(), 'public/logo-bbkk.png'),
+    path.resolve(process.cwd(), 'dist/client/logo-bbkk.png'),
+  ];
+  for (const logoPath of candidates) {
+    try {
+      if (fs.existsSync(logoPath)) {
+        const base64 = fs.readFileSync(logoPath).toString('base64');
+        cachedLogoDataUri = `data:image/png;base64,${base64}`;
+        return cachedLogoDataUri;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  cachedLogoDataUri = null;
+  return null;
+}
 
 const CENTERED_TEXT_COLUMNS = new Set([
   'no',
@@ -40,20 +73,15 @@ function formatMultiLineText(colId: string, text: string): string {
   return text;
 }
 
-function fitProportions(
-  srcW: number | null,
-  srcH: number | null,
-  maxW: number,
-  maxH: number
-): { width: number; height: number } {
-  if (!srcW || !srcH || srcW <= 0 || srcH <= 0) {
-    return { width: maxW, height: maxH };
-  }
-  const scale = Math.min(maxW / srcW, maxH / srcH);
-  return {
-    width: Math.max(1, srcW * scale),
-    height: Math.max(1, srcH * scale),
-  };
+function isRenderableImage(parsed: ReturnType<typeof parseDataUriImage>): boolean {
+  return Boolean(
+    parsed &&
+      parsed.buffer.length >= 24 &&
+      parsed.width &&
+      parsed.height &&
+      parsed.width > 0 &&
+      parsed.height > 0
+  );
 }
 
 export async function generateSpjPdfBuffer(
@@ -75,44 +103,51 @@ export async function generateSpjPdfBuffer(
   });
 
   const bodyFontSize = isUltraDense ? 6.0 : isDense ? 6.8 : 7.5;
-  const headFontSize = isUltraDense ? 5.8 : isDense ? 6.4 : 7.2;
-  const sigBoxW = isUltraDense ? 48 : isDense ? 64 : 82;
-  const sigBoxH = isUltraDense ? 22 : 26;
-  const fotoBoxW = isUltraDense ? 36 : 44;
-  const fotoBoxH = isUltraDense ? 28 : 34;
+  const headFontSize = isUltraDense ? 5.6 : isDense ? 6.3 : 7.0;
+  const sigBoxW = isUltraDense ? 46 : isDense ? 62 : 80;
+  const sigBoxH = isUltraDense ? 22 : isDense ? 26 : 28;
+  const fotoBoxW = isUltraDense ? 30 : isDense ? 36 : 42;
+  const fotoBoxH = isUltraDense ? 30 : isDense ? 36 : 42;
 
-  const headerCells: TableCell[] = data.columns.map((col) => ({
+  const headerCells: AlignedTableCell[] = data.columns.map((col) => ({
     text: col.heading,
     style: 'tableHeader',
     alignment: 'center',
+    verticalAlignment: 'middle',
     margin: [1, 4, 1, 4],
   }));
 
-  const bodyRows: TableCell[][] = data.attendees.map((attendee, rowIdx) =>
-    data.columns.map((col): TableCell => {
+  const bodyRows: AlignedTableCell[][] = data.attendees.map((attendee, rowIdx) =>
+    data.columns.map((col): AlignedTableCell => {
       if (col.isImage && col.getImage) {
         const isSig = col.id === 'signature';
         const parsed = parseDataUriImage(col.getImage(attendee), { trimPng: isSig });
-        if (parsed) {
-          const maxW = isSig ? sigBoxW : fotoBoxW;
-          const maxH = isSig ? sigBoxH : fotoBoxH;
-          const fitted = fitProportions(parsed.width, parsed.height, maxW, maxH);
-          const vPad = Math.max(2, (maxH - fitted.height) / 2 + 2);
+        if (parsed && isRenderableImage(parsed)) {
           return {
             image: parsed.pdfDataUri,
-            fit: [maxW, maxH],
+            fit: isSig ? [sigBoxW, sigBoxH] : [fotoBoxW, fotoBoxH],
             alignment: 'center',
-            margin: [1, vPad, 1, vPad],
+            verticalAlignment: 'middle',
+            margin: isSig ? [2, 3, 2, 3] : [2, 4, 2, 4],
           };
         }
-        return { text: '-', color: '#94a3b8', alignment: 'center', margin: [1, 6, 1, 6] };
+        return {
+          text: '-',
+          color: '#94a3b8',
+          alignment: 'center',
+          verticalAlignment: 'middle',
+          margin: [2, 4, 2, 4],
+        };
       }
 
       const formatted = formatMultiLineText(col.id, col.getText(attendee, rowIdx));
       return {
         text: formatted,
-        alignment: CENTERED_TEXT_COLUMNS.has(col.id) ? 'center' : 'left',
-        margin: [2, 4, 2, 4],
+        alignment:
+          formatted === '-' || CENTERED_TEXT_COLUMNS.has(col.id) ? 'center' : 'left',
+        color: formatted === '-' ? '#94a3b8' : '#0f172a',
+        verticalAlignment: 'middle',
+        margin: [2, 3, 2, 3],
       };
     })
   );
@@ -125,6 +160,7 @@ export async function generateSpjPdfBuffer(
         italics: true,
         color: '#64748b',
         alignment: 'center',
+        verticalAlignment: 'middle',
         margin: [0, 14, 0, 14],
         fontSize: 8,
       },
@@ -136,7 +172,8 @@ export async function generateSpjPdfBuffer(
   const sigStack: Content[] = [
     {
       text: data.pimpinan.dateText ?? '',
-      fontSize: 8.5,
+      fontSize: 8.2,
+      color: '#334155',
       alignment: 'center',
       margin: [0, 0, 0, 2],
     },
@@ -144,22 +181,25 @@ export async function generateSpjPdfBuffer(
       text: data.pimpinan.position || `Ketua ${data.event.workUnit}`,
       bold: true,
       fontSize: 8.5,
+      color: '#0f172a',
       alignment: 'center',
-      margin: [0, 0, 0, 4],
+      margin: [0, 0, 0, 6],
     },
   ];
 
-  if (pimpinanImg) {
-    const fitted = fitProportions(pimpinanImg.width, pimpinanImg.height, 150, 48);
-    const vPad = Math.max(2, (52 - fitted.height) / 2);
+  if (pimpinanImg && isRenderableImage(pimpinanImg)) {
     sigStack.push({
       image: pimpinanImg.pdfDataUri,
-      fit: [150, 48],
+      fit: [120, 42],
       alignment: 'center',
-      margin: [0, vPad, 0, vPad],
+      margin: [0, 2, 0, 4],
     });
   } else {
-    sigStack.push({ text: '\n\n\n', fontSize: 8 });
+    sigStack.push({
+      text: ' ',
+      fontSize: 8,
+      margin: [0, 0, 0, 40],
+    });
   }
 
   sigStack.push(
@@ -168,24 +208,133 @@ export async function generateSpjPdfBuffer(
       bold: true,
       decoration: 'underline',
       fontSize: 8.5,
+      color: '#0f172a',
       alignment: 'center',
-      margin: [0, 4, 0, 1],
+      margin: [0, 2, 0, 1],
     },
     {
       text: `NIP. ${data.pimpinan.nip || '........................'}`,
-      fontSize: 8,
+      fontSize: 7.8,
       color: '#334155',
       alignment: 'center',
     }
   );
 
-  // A4 landscape width (841.89pt) minus horizontal margins (20 + 20 = 40pt) = 801.89pt.
-  const printableWidth = 801.89;
+  // A4 landscape width (841.89pt) minus horizontal margins (22 + 22 = 44pt) = 797.89pt.
+  const pageMarginX = 22;
+  const printableWidth = 841.89 - pageMarginX * 2;
+  const logoDataUri = getLogoDataUri();
+  const printedAt = formatWib(new Date());
+
+  const headerBlock: Content = {
+    columns: [
+      logoDataUri
+        ? {
+            image: logoDataUri,
+            fit: [96, 36],
+            width: 100,
+            alignment: 'left',
+            margin: [0, 3, 0, 0],
+          }
+        : { width: 100, text: '' },
+      {
+        width: '*',
+        stack: [
+          {
+            text: 'KEMENTERIAN KESEHATAN REPUBLIK INDONESIA',
+            fontSize: 7.5,
+            bold: true,
+            color: '#475569',
+            alignment: 'center',
+            characterSpacing: 0.6,
+          },
+          {
+            text: 'BALAI BESAR KEKARANTINAAN KESEHATAN TANJUNG PRIOK',
+            bold: true,
+            fontSize: 12,
+            color: '#064e3b',
+            alignment: 'center',
+            margin: [0, 1, 0, 2],
+          },
+          {
+            text: 'REKAPITULASI DAFTAR HADIR PERTEMUAN',
+            bold: true,
+            fontSize: 9.5,
+            color: '#1e293b',
+            alignment: 'center',
+          },
+        ],
+      },
+      { width: 100, text: '' },
+    ],
+    margin: [0, 0, 0, 6],
+  };
+
+  const metadataCard: Content = {
+    table: {
+      widths: ['*', 'auto'],
+      body: [
+        [
+          {
+            text: [
+              { text: 'Kegiatan: ', bold: true, color: '#064e3b' },
+              { text: data.event.title, bold: true, color: '#0f172a' },
+            ],
+            fontSize: 8.5,
+            margin: [8, 4, 8, 2],
+          },
+          {
+            text: [
+              { text: 'Total Peserta: ', color: '#475569' },
+              { text: `${data.attendees.length} Orang`, bold: true, color: '#065f46' },
+            ],
+            fontSize: 8.2,
+            alignment: 'right',
+            margin: [8, 4, 8, 2],
+          },
+        ],
+        [
+          {
+            colSpan: 2,
+            text: [
+              { text: 'Tanggal: ', bold: true, color: '#064e3b' },
+              data.event.formattedDate,
+              '    |    ',
+              { text: 'Waktu: ', bold: true, color: '#064e3b' },
+              data.event.formattedTime,
+              '    |    ',
+              { text: 'Ruang: ', bold: true, color: '#064e3b' },
+              data.event.roomName,
+              '    |    ',
+              { text: 'Unit: ', bold: true, color: '#064e3b' },
+              data.event.workUnit,
+            ],
+            fontSize: 7.8,
+            color: '#334155',
+            margin: [8, 1, 8, 4],
+          },
+          {},
+        ],
+      ],
+    },
+    layout: {
+      hLineWidth: (i: number) => (i === 0 || i === 2 ? 0.6 : 0),
+      vLineWidth: (i: number) => (i === 0 || i === 2 ? 0.6 : 0),
+      hLineColor: () => '#a7f3d0',
+      vLineColor: () => '#a7f3d0',
+      fillColor: () => '#f0fdf4',
+      paddingLeft: () => 0,
+      paddingRight: () => 0,
+      paddingTop: () => 0,
+      paddingBottom: () => 0,
+    },
+    margin: [0, 0, 0, 8],
+  };
 
   const docDefinition: TDocumentDefinitions = {
     pageSize: 'A4',
     pageOrientation: 'landscape',
-    pageMargins: [20, 22, 20, 32],
+    pageMargins: [pageMarginX, 20, pageMarginX, 34],
     defaultStyle: {
       font: 'Helvetica',
       fontSize: bodyFontSize,
@@ -196,65 +345,56 @@ export async function generateSpjPdfBuffer(
       tableHeader: {
         bold: true,
         color: '#ffffff',
-        fillColor: '#047857',
+        fillColor: '#065f46',
         fontSize: headFontSize,
       },
     },
     footer: (currentPage, pageCount) => ({
-      margin: [20, 6, 20, 0],
-      columns: [
+      margin: [pageMarginX, 4, pageMarginX, 0],
+      stack: [
         {
-          text: `Hadir In — BBKK Tanjung Priok (${data.event.workUnit})`,
-          fontSize: 7,
-          color: '#64748b',
-          alignment: 'left',
+          canvas: [
+            {
+              type: 'line',
+              x1: 0,
+              y1: 0,
+              x2: printableWidth,
+              y2: 0,
+              lineWidth: 0.5,
+              lineColor: '#cbd5e1',
+            },
+          ],
+          margin: [0, 0, 0, 4],
         },
         {
-          text: `Halaman ${currentPage} dari ${pageCount}`,
-          fontSize: 7,
-          color: '#64748b',
-          alignment: 'right',
+          columns: [
+            {
+              text: `Hadir In — BBKK Tanjung Priok  •  ${data.event.workUnit}`,
+              fontSize: 6.8,
+              color: '#64748b',
+              alignment: 'left',
+              width: '*',
+            },
+            {
+              text: `Dicetak: ${printedAt} WIB`,
+              fontSize: 6.8,
+              color: '#94a3b8',
+              alignment: 'center',
+              width: 140,
+            },
+            {
+              text: `Halaman ${currentPage} dari ${pageCount}`,
+              fontSize: 6.8,
+              color: '#64748b',
+              alignment: 'right',
+              width: 90,
+            },
+          ],
         },
       ],
     }),
     content: [
-      {
-        text: 'BALAI BESAR KEKARANTINAAN KESEHATAN TANJUNG PRIOK',
-        bold: true,
-        fontSize: 12,
-        color: '#064e3b',
-        alignment: 'center',
-      },
-      {
-        text: 'REKAPITULASI DAFTAR HADIR PERTEMUAN',
-        bold: true,
-        fontSize: 10.5,
-        color: '#1e293b',
-        alignment: 'center',
-        margin: [0, 2, 0, 5],
-      },
-      {
-        text: [{ text: 'Kegiatan: ', bold: true, color: '#0f172a' }, data.event.title],
-        fontSize: 8.5,
-        color: '#334155',
-        alignment: 'center',
-      },
-      {
-        text: [
-          { text: 'Tanggal: ', bold: true, color: '#0f172a' },
-          data.event.formattedDate,
-          '   |   ',
-          { text: 'Waktu: ', bold: true, color: '#0f172a' },
-          data.event.formattedTime,
-          '   |   ',
-          { text: 'Ruang: ', bold: true, color: '#0f172a' },
-          data.event.roomName,
-        ],
-        fontSize: 8.5,
-        color: '#334155',
-        alignment: 'center',
-        margin: [0, 2, 0, 7],
-      },
+      headerBlock,
       {
         canvas: [
           {
@@ -263,27 +403,42 @@ export async function generateSpjPdfBuffer(
             y1: 0,
             x2: printableWidth,
             y2: 0,
-            lineWidth: 1.5,
+            lineWidth: 1.8,
+            lineColor: '#064e3b',
+          },
+          {
+            type: 'line',
+            x1: 0,
+            y1: 2.8,
+            x2: printableWidth,
+            y2: 2.8,
+            lineWidth: 0.6,
             lineColor: '#047857',
           },
         ],
         margin: [0, 0, 0, 8],
       },
+      metadataCard,
       {
         table: {
           headerRows: 1,
+          dontBreakRows: true,
           widths,
           body: [headerCells, ...bodyRows],
         },
         layout: {
-          hLineColor: () => '#94a3b8',
-          vLineColor: () => '#94a3b8',
-          hLineWidth: () => 0.5,
-          vLineWidth: () => 0.5,
+          hLineColor: (i: number, node) =>
+            i === 0 || i === 1 || i === node.table.body.length ? '#065f46' : '#cbd5e1',
+          vLineColor: (i: number, node) =>
+            i === 0 || i === (node.table.widths?.length ?? 0) ? '#065f46' : '#cbd5e1',
+          hLineWidth: (i: number, node) =>
+            i === 0 || i === 1 || i === node.table.body.length ? 0.8 : 0.45,
+          vLineWidth: (i: number, node) =>
+            i === 0 || i === (node.table.widths?.length ?? 0) ? 0.8 : 0.45,
           fillColor: (rowIndex: number) =>
-            rowIndex === 0 ? '#047857' : rowIndex % 2 === 0 ? '#f8fafc' : null,
-          paddingLeft: () => (isUltraDense ? 2 : 3),
-          paddingRight: () => (isUltraDense ? 2 : 3),
+            rowIndex === 0 ? '#065f46' : rowIndex % 2 === 0 ? '#f8fafc' : null,
+          paddingLeft: () => (isUltraDense ? 1.5 : 2.5),
+          paddingRight: () => (isUltraDense ? 1.5 : 2.5),
           paddingTop: () => 2,
           paddingBottom: () => 2,
         },
@@ -293,7 +448,7 @@ export async function generateSpjPdfBuffer(
         margin: [0, 18, 0, 0],
         columns: [
           { width: '*', text: '' },
-          { width: 230, stack: sigStack },
+          { width: 220, stack: sigStack },
         ],
       },
     ],

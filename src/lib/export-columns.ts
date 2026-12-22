@@ -116,7 +116,7 @@ export function parseDataUriImage(
   };
 }
 
-function formatWib(dt: Date | null | undefined): string {
+export function formatWib(dt: Date | null | undefined): string {
   if (!dt) return '-';
   const formatted = new Date(dt).toLocaleString('en-GB', {
     day: '2-digit',
@@ -386,7 +386,24 @@ export async function handleSpjExportRequest(
     return new Response('Forbidden', { status: 403 });
   }
 
-  const buffer = await generator(data);
+  let buffer: Buffer;
+  try {
+    buffer = await generator(data);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: 'export_failed',
+        format,
+        eventId: data.event.id,
+        error: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      })
+    );
+    return new Response(`Gagal membuat berkas ${format.toUpperCase()}.`, {
+      status: 500,
+    });
+  }
 
   await logAudit({
     action: format === 'excel' ? 'EXPORT_SPJ_EXCEL' : 'EXPORT_SPJ_PDF',
@@ -400,18 +417,23 @@ export async function handleSpjExportRequest(
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
-      .slice(0, 60) || 'kegiatan';
+      .slice(0, 50) || 'kegiatan';
 
   const ext = format === 'excel' ? 'xlsx' : 'pdf';
   const contentType =
     format === 'excel'
       ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       : 'application/pdf';
+  const dateSuffix = /^\d{4}-\d{2}-\d{2}$/.test(data.event.eventDate)
+    ? `-${data.event.eventDate}`
+    : '';
 
   return new Response(new Uint8Array(buffer), {
     headers: {
       'Content-Type': contentType,
-      'Content-Disposition': `attachment; filename="SPJ-Daftar-Hadir-${slug}.${ext}"`,
+      'Content-Disposition': `attachment; filename="SPJ-Daftar-Hadir-${slug}${dateSuffix}.${ext}"`,
+      'Content-Length': String(buffer.byteLength),
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
     },
   });

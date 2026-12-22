@@ -276,6 +276,7 @@ export function SuperAdminEventsManager({
                   <a
                     href={`/api/events/${encodeURIComponent(ev.id)}/export-excel`}
                     data-astro-reload
+                    data-astro-prefetch="false"
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-primary/20 text-primary bg-accent text-xs font-medium"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -284,6 +285,7 @@ export function SuperAdminEventsManager({
                   <a
                     href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
                     data-astro-reload
+                    data-astro-prefetch="false"
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium"
                   >
                     <FileText className="w-3.5 h-3.5" />
@@ -437,6 +439,7 @@ export function SuperAdminEventsManager({
                       <a
                         href={`/api/events/${encodeURIComponent(ev.id)}/export-excel`}
                         data-astro-reload
+                        data-astro-prefetch="false"
                         className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-primary/20 text-primary bg-accent text-xs font-medium"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -446,6 +449,7 @@ export function SuperAdminEventsManager({
                       <a
                         href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
                         data-astro-reload
+                        data-astro-prefetch="false"
                         className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium"
                       >
                         <FileText className="w-3.5 h-3.5" />
