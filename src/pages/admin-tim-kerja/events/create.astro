@@ -2,25 +2,58 @@
 import crypto from 'node:crypto';
 import { asc, eq } from 'drizzle-orm';
 import AppLayout from '@/layouts/AppLayout.astro';
-import { EventForm } from '@/components/EventForm';
+import { EventForm, type EventWorkLocationOption } from '@/components/EventForm';
 import { db } from '@/db';
-import { events, rooms } from '@/db/schema';
+import { events, rooms, workLocations } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { getBookedRoomsForSlot } from '@/lib/collision';
-import { DEFAULT_FIELDS_CONFIG } from '@/lib/config-fields';
+import {
+  DEFAULT_EVENT_GEOFENCE,
+  DEFAULT_FIELDS_CONFIG,
+  serializeEventConfig,
+  type EventGeofenceConfig,
+} from '@/lib/config-fields';
+import type { LocationType } from '@/lib/enums';
 import { parseEventFormData, validateEventInput } from '@/lib/event-validation';
 import { getClientIp } from '@/lib/request';
 import { getTomorrowDateString, timeToMinutes } from '@/lib/time';
 
 const user = Astro.locals.user!;
-const activeRooms = await db
-  .select({ id: rooms.id, name: rooms.name, capacity: rooms.capacity })
-  .from(rooms)
-  .where(eq(rooms.isActive, true))
-  .orderBy(asc(rooms.name));
+const [activeRooms, rawWorkLocations] = await Promise.all([
+  db
+    .select({ id: rooms.id, name: rooms.name, capacity: rooms.capacity })
+    .from(rooms)
+    .where(eq(rooms.isActive, true))
+    .orderBy(asc(rooms.name)),
+  db
+    .select({
+      id: workLocations.id,
+      name: workLocations.name,
+      type: workLocations.type,
+      latitude: workLocations.latitude,
+      longitude: workLocations.longitude,
+      radiusMeters: workLocations.radiusMeters,
+    })
+    .from(workLocations)
+    .where(eq(workLocations.isActive, true))
+    .orderBy(asc(workLocations.name)),
+]);
+
+const activeWorkLocations: EventWorkLocationOption[] = rawWorkLocations.map((loc) => ({
+  ...loc,
+  type: loc.type as LocationType,
+}));
 
 const tomorrow = getTomorrowDateString();
 let errors: string[] = [];
+const defaultGeofence: EventGeofenceConfig = {
+  ...DEFAULT_EVENT_GEOFENCE,
+  mode: activeWorkLocations.length > 0 ? 'work_location' : 'custom',
+  workLocationId: activeWorkLocations[0]?.id ?? null,
+  radiusMeters:
+    activeWorkLocations[0]?.radiusMeters ?? DEFAULT_EVENT_GEOFENCE.radiusMeters,
+};
+
 let initialValues = {
   title: '',
   roomId: activeRooms[0]?.id ?? '',
@@ -29,6 +62,7 @@ let initialValues = {
   endTime: '12:00',
   workUnit: user.workUnit ?? '',
   configFields: structuredClone(DEFAULT_FIELDS_CONFIG),
+  geofence: defaultGeofence,
 };
 
 if (Astro.request.method === 'POST') {
@@ -42,6 +76,7 @@ if (Astro.request.method === 'POST') {
     endTime: parsed.endTime,
     workUnit: parsed.workUnit,
     configFields: parsed.configFields,
+    geofence: parsed.geofence,
   };
 
   errors = await validateEventInput(parsed, { enforceTomorrow: true });
@@ -57,7 +92,7 @@ if (Astro.request.method === 'POST') {
       workUnit: parsed.workUnit,
       status: 'PENDING',
       qrToken: crypto.randomUUID(),
-      configFields: parsed.configFields,
+      configFields: serializeEventConfig(parsed.configFields, parsed.geofence),
       createdBy: user.id,
     });
 
@@ -96,7 +131,7 @@ if (Astro.request.method !== 'POST' && initialValues.roomId && initialBookedRoom
         Ajukan Kegiatan Baru
       </h1>
       <p class="text-sm text-muted-foreground mt-1">
-        Pengajuan dilakukan minimal H-1 sebelum pelaksanaan dan dicek bentrok ruang rapat secara otomatis.
+        Pengajuan dilakukan minimal H-1 sebelum pelaksanaan.
       </p>
     </div>
 
@@ -105,6 +140,7 @@ if (Astro.request.method !== 'POST' && initialValues.roomId && initialBookedRoom
       mode="create"
       actionUrl="/admin-tim-kerja/events/create"
       rooms={activeRooms}
+      workLocations={activeWorkLocations}
       minDate={tomorrow}
       initialBookedRooms={initialBookedRooms}
       initialValues={initialValues}

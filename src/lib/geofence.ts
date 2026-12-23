@@ -1,6 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { appConfigs, workLocations } from '@/db/schema';
+import type { EventGeofenceConfig } from '@/lib/config-fields';
 
 export interface GeofenceSettings {
   is_enabled: boolean;
@@ -170,5 +171,74 @@ export async function verifyLocation(lat: number, lng: number) {
     allowedRadius: nearest?.allowedRadius ?? 50,
     allEvaluations: evaluations,
     message: null,
+  };
+}
+
+export async function verifyEventGeofence(
+  lat: number,
+  lng: number,
+  geofence: EventGeofenceConfig
+): Promise<{
+  isValid: boolean;
+  targetName: string;
+  distanceMeters: number;
+  allowedRadius: number;
+}> {
+  if (geofence.mode === 'custom') {
+    const targetLat = Number(geofence.latitude);
+    const targetLng = Number(geofence.longitude);
+    const allowedRadius = Math.max(10, geofence.radiusMeters || 100);
+    const targetName = geofence.customName || 'lokasi kegiatan yang ditentukan';
+
+    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLng)) {
+      return {
+        isValid: false,
+        targetName,
+        distanceMeters: 0,
+        allowedRadius,
+      };
+    }
+
+    const distanceMeters = calculateDistanceMeters(lat, lng, targetLat, targetLng);
+    return {
+      isValid: distanceMeters <= allowedRadius,
+      targetName,
+      distanceMeters,
+      allowedRadius,
+    };
+  }
+
+  if (geofence.mode === 'work_location' && geofence.workLocationId) {
+    const loc = await db.query.workLocations.findFirst({
+      where: and(
+        eq(workLocations.id, geofence.workLocationId),
+        eq(workLocations.isActive, true)
+      ),
+    });
+
+    if (loc) {
+      const allowedRadius = Math.max(10, geofence.radiusMeters || loc.radiusMeters);
+      const distanceMeters = calculateDistanceMeters(
+        lat,
+        lng,
+        Number(loc.latitude),
+        Number(loc.longitude)
+      );
+      return {
+        isValid: distanceMeters <= allowedRadius,
+        targetName: loc.name,
+        distanceMeters,
+        allowedRadius,
+      };
+    }
+  }
+
+  const globalCheck = await verifyLocation(lat, lng);
+  return {
+    isValid: globalCheck.isValid,
+    targetName:
+      globalCheck.nearestLocation?.name ?? 'kantor/pos BBKK Tanjung Priok',
+    distanceMeters: globalCheck.nearestDistance,
+    allowedRadius: globalCheck.allowedRadius,
   };
 }

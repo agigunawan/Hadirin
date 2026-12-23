@@ -5,7 +5,7 @@ import { PresensiForm } from '@/components/PresensiForm';
 import { db } from '@/db';
 import { events, rooms, workLocations } from '@/db/schema';
 import { addVerifiedAttendeeCookie } from '@/lib/auth';
-import { resolveConfigFields } from '@/lib/config-fields';
+import { resolveConfigFields, resolveEventGeofence } from '@/lib/config-fields';
 import { EVENT_STATUS_LABELS, type EventStatus } from '@/lib/enums';
 import { getGeofenceConfig } from '@/lib/geofence';
 import { getClientIp } from '@/lib/request';
@@ -34,15 +34,48 @@ let errors: string[] = [];
 let oldValues: Record<string, string> = {};
 let isGeofenceEnforced = false;
 let isGeofenceStrictMode = false;
+let geofenceHint: string | null = null;
 let defaultOfficeCoords: string | null = null;
 const configFields = record
   ? resolveConfigFields(record.event.configFields)
   : resolveConfigFields(null);
+const eventGeofence = record
+  ? resolveEventGeofence(record.event.configFields)
+  : null;
 
 if (record && state === 'open') {
-  const geoConfig = await getGeofenceConfig();
-  isGeofenceEnforced = Boolean(geoConfig.is_enabled && geoConfig.enforce_restriction);
-  isGeofenceStrictMode = Boolean(geoConfig.strict_mode);
+  if (eventGeofence !== null) {
+    isGeofenceEnforced = eventGeofence.enabled;
+    isGeofenceStrictMode = eventGeofence.enabled;
+    if (eventGeofence.enabled) {
+      if (eventGeofence.mode === 'custom') {
+        const name = eventGeofence.customName || 'lokasi kegiatan';
+        geofenceHint = `Kunci lokasi aktif — wajib dalam radius ${eventGeofence.radiusMeters} m dari ${name}.`;
+      } else if (eventGeofence.mode === 'work_location' && eventGeofence.workLocationId) {
+        const loc = await db.query.workLocations.findFirst({
+          where: and(
+            eq(workLocations.id, eventGeofence.workLocationId),
+            eq(workLocations.isActive, true)
+          ),
+        });
+        if (loc) {
+          const radius = eventGeofence.radiusMeters || loc.radiusMeters;
+          geofenceHint = `Kunci lokasi aktif — wajib dalam radius ${radius} m dari ${loc.name}.`;
+        } else {
+          geofenceHint = 'Kunci lokasi aktif — wajib berada di area lokasi kerja BBKK Tanjung Priok.';
+        }
+      } else {
+        geofenceHint = 'Kunci lokasi aktif — wajib berada dalam radius kantor/wilker BBKK Tanjung Priok.';
+      }
+    }
+  } else {
+    const geoConfig = await getGeofenceConfig();
+    isGeofenceEnforced = Boolean(geoConfig.is_enabled && geoConfig.enforce_restriction);
+    isGeofenceStrictMode = Boolean(geoConfig.strict_mode);
+    if (isGeofenceEnforced) {
+      geofenceHint = 'Kunci lokasi aktif — wajib berada dalam radius lokasi kerja BBKK Tanjung Priok.';
+    }
+  }
 
   if (!isGeofenceEnforced) {
     const officeLoc = await db.query.workLocations.findFirst({
@@ -58,6 +91,7 @@ if (record && state === 'open') {
       eventId: record.event.id,
       eventTitle: record.event.title,
       configFields,
+      eventGeofence,
       formData: await Astro.request.formData(),
       ipAddress: getClientIp(Astro.request, Astro.clientAddress),
     });
@@ -141,6 +175,7 @@ const formattedTime = record
       configFields={configFields}
       isGeofenceEnforced={isGeofenceEnforced}
       isGeofenceStrictMode={isGeofenceStrictMode}
+      geofenceHint={geofenceHint}
       defaultOfficeCoords={defaultOfficeCoords}
       errors={errors}
       oldValues={oldValues}

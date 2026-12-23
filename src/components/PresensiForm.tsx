@@ -22,6 +22,7 @@ interface PresensiFormProps {
   configFields: ResolvedConfigFields;
   isGeofenceEnforced: boolean;
   isGeofenceStrictMode: boolean;
+  geofenceHint?: string | null;
   defaultOfficeCoords: string | null;
   errors: string[];
   oldValues?: Record<string, string>;
@@ -64,12 +65,12 @@ export function PresensiForm({
   configFields,
   isGeofenceEnforced,
   isGeofenceStrictMode,
+  geofenceHint,
   defaultOfficeCoords,
   errors,
   oldValues = {},
 }: PresensiFormProps) {
-  const [isInternal, setIsInternal] = useState(oldValues.is_internal !== '0');
-  const [hasTransport, setHasTransport] = useState(oldValues.has_transport === '1');
+  const [transportChecked, setTransportChecked] = useState(oldValues.has_transport === '1');
   const [coordinates, setCoordinates] = useState(oldValues.coordinates ?? '');
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [gpsMessage, setGpsMessage] = useState('');
@@ -100,6 +101,13 @@ export function PresensiForm({
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     setClientError('');
+    if (isGeofenceEnforced && isGeofenceStrictMode && !coordinates.trim()) {
+      e.preventDefault();
+      const msg = 'Tekan tombol Deteksi GPS terlebih dahulu karena kegiatan ini mengaktifkan kunci lokasi.';
+      setClientError(msg);
+      toast.error(msg);
+      return;
+    }
     if (!signatureData) {
       e.preventDefault();
       const msg = 'Tanda tangan digital wajib dibubuhkan pada kanvas.';
@@ -117,38 +125,81 @@ export function PresensiForm({
     setSubmitting(true);
   };
 
+  const hasIdentityRowPair1 = configFields.nip_or_id.enabled && configFields.gender.enabled;
+  const hasIdentityRowPair2 = configFields.agency.enabled && configFields.position.enabled;
+  const hasTransport = configFields.transport.enabled && transportChecked;
+
   return (
     <div className="space-y-5">
-      <div className="bg-card rounded-xl p-5 sm:p-6 border border-border space-y-4">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-accent text-accent-foreground border border-primary/20 text-xs font-semibold">
-            Langkah 1 dari 2 — Daftar Hadir
-          </span>
-          <span className="text-xs text-muted-foreground">{workUnit}</span>
+      <div className="bg-card rounded-xl border border-border border-t-2 border-t-primary overflow-hidden">
+        <div className="p-5 sm:p-6 space-y-3.5">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-accent text-accent-foreground border border-primary/20 font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
+              1. Daftar Hadir
+            </span>
+            <span className="text-muted-foreground/60" aria-hidden="true">/</span>
+            <span className="text-muted-foreground font-medium">2. Evaluasi Kegiatan</span>
+          </div>
+
+          <div className="space-y-1">
+            <p className="text-xs sm:text-[13px] font-medium text-muted-foreground">
+              Unit penyelenggara:{' '}
+              <span className="font-bold text-primary">{workUnit}</span>
+            </p>
+            <h1 className="text-xl sm:text-[26px] font-extrabold text-foreground leading-[1.2] tracking-[-0.02em] text-balance">
+              {eventTitle}
+            </h1>
+          </div>
         </div>
 
-        <h1 className="text-xl sm:text-2xl font-extrabold text-foreground leading-snug tracking-tight">
-          {eventTitle}
-        </h1>
+        <div className="bg-accent/50 border-t border-border grid grid-cols-1 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1fr)] divide-y sm:divide-y-0 sm:divide-x divide-primary/15">
+          <div className="flex items-center gap-3 px-5 py-3.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-card border border-primary/20 flex items-center justify-center shrink-0">
+              <Building2 className="w-4 h-4 text-primary" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-muted-foreground leading-none">
+                Ruang Rapat
+              </div>
+              <div className="text-[13.5px] font-bold text-foreground leading-snug mt-1 truncate first-letter:uppercase">
+                {roomName}
+              </div>
+            </div>
+          </div>
 
-        <div className="pt-3 border-t border-border grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-sm text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-primary shrink-0" />
-            <span className="truncate text-foreground font-medium">{roomName}</span>
+          <div className="flex items-center gap-3 px-5 py-3.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-card border border-primary/20 flex items-center justify-center shrink-0">
+              <Calendar className="w-4 h-4 text-primary" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-muted-foreground leading-none">
+                Tanggal
+              </div>
+              <div className="text-[13.5px] font-bold text-foreground leading-snug mt-1 whitespace-nowrap truncate">
+                {formattedDate}
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-primary shrink-0" />
-            <span className="truncate">{formattedDate}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-primary shrink-0" />
-            <span className="font-mono text-xs sm:text-sm truncate">{formattedTime}</span>
+
+          <div className="flex items-center gap-3 px-5 py-3.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-card border border-primary/20 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4 text-primary" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-muted-foreground leading-none">
+                Waktu
+              </div>
+              <div className="text-[13.5px] font-bold tabular-nums text-foreground leading-snug mt-1 whitespace-nowrap">
+                {formattedTime}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       {(errors.length > 0 || clientError) && (
-        <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-900">
+        <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200">
           <AlertDescription>
             <ul className="list-disc list-inside space-y-1 text-sm font-medium">
               {clientError && <li>{clientError}</li>}
@@ -169,35 +220,11 @@ export function PresensiForm({
             className="divide-y divide-border"
           >
             <div className="pb-6 space-y-4">
-              <div className="space-y-2">
-                <Label className="text-sm font-medium text-foreground">
-                  Kategori Peserta
-                </Label>
-                <input type="hidden" name="is_internal" value={isInternal ? '1' : '0'} />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsInternal(true)}
-                    className={`min-h-12 px-3 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
-                      isInternal
-                        ? 'border-primary bg-accent text-accent-foreground ring-1 ring-primary'
-                        : 'border-border bg-card text-muted-foreground hover:bg-muted/60'
-                    }`}
-                  >
-                    Internal BBKK
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsInternal(false)}
-                    className={`min-h-12 px-3 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
-                      !isInternal
-                        ? 'border-primary bg-accent text-accent-foreground ring-1 ring-primary'
-                        : 'border-border bg-card text-muted-foreground hover:bg-muted/60'
-                    }`}
-                  >
-                    Eksternal
-                  </button>
-                </div>
+              <div className="space-y-0.5">
+                <h2 className="text-sm font-bold text-foreground">Data Peserta</h2>
+                <p className="text-xs text-muted-foreground">
+                  Lengkapi identitas sesuai data kedinasan untuk daftar hadir resmi.
+                </p>
               </div>
 
               {configFields.full_name.enabled && (
@@ -211,74 +238,82 @@ export function PresensiForm({
                     required={configFields.full_name.required}
                     defaultValue={oldValues.full_name ?? ''}
                     placeholder="Contoh: dr. Andi Wijaya, M.Kes"
-                    className="h-12 text-base"
+                    className="h-11 sm:h-12 text-base"
                   />
                 </div>
               )}
 
-              {configFields.nip_or_id.enabled && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="nip_or_id" className="text-sm font-medium text-foreground">
-                    NIP / NIK / ID pegawai {configFields.nip_or_id.required && <span className="text-destructive">*</span>}
-                  </Label>
-                  <Input
-                    id="nip_or_id"
-                    name="nip_or_id"
-                    required={configFields.nip_or_id.required}
-                    defaultValue={oldValues.nip_or_id ?? ''}
-                    placeholder="18 digit NIP atau NIK"
-                    className="h-12 text-base font-mono"
-                  />
+              {(configFields.nip_or_id.enabled || configFields.gender.enabled) && (
+                <div className={hasIdentityRowPair1 ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : 'space-y-4'}>
+                  {configFields.nip_or_id.enabled && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="nip_or_id" className="text-sm font-medium text-foreground">
+                        NIP / NIK / ID pegawai {configFields.nip_or_id.required && <span className="text-destructive">*</span>}
+                      </Label>
+                      <Input
+                        id="nip_or_id"
+                        name="nip_or_id"
+                        required={configFields.nip_or_id.required}
+                        defaultValue={oldValues.nip_or_id ?? ''}
+                        placeholder="18 digit NIP atau NIK"
+                        className="h-11 sm:h-12 text-base font-mono"
+                      />
+                    </div>
+                  )}
+
+                  {configFields.gender.enabled && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="gender" className="text-sm font-medium text-foreground">
+                        Jenis kelamin {configFields.gender.required && <span className="text-destructive">*</span>}
+                      </Label>
+                      <select
+                        id="gender"
+                        name="gender"
+                        required={configFields.gender.required}
+                        defaultValue={oldValues.gender ?? 'LAKI_LAKI'}
+                        className="w-full h-11 sm:h-12 rounded-lg border border-input bg-card px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                      >
+                        <option value="LAKI_LAKI">Laki-laki</option>
+                        <option value="PEREMPUAN">Perempuan</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {configFields.gender.enabled && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="gender" className="text-sm font-medium text-foreground">
-                    Jenis kelamin {configFields.gender.required && <span className="text-destructive">*</span>}
-                  </Label>
-                  <select
-                    id="gender"
-                    name="gender"
-                    required={configFields.gender.required}
-                    defaultValue={oldValues.gender ?? 'LAKI_LAKI'}
-                    className="w-full h-12 rounded-lg border border-input bg-card px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
-                  >
-                    <option value="LAKI_LAKI">Laki-laki</option>
-                    <option value="PEREMPUAN">Perempuan</option>
-                  </select>
-                </div>
-              )}
+              {(configFields.agency.enabled || configFields.position.enabled) && (
+                <div className={hasIdentityRowPair2 ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : 'space-y-4'}>
+                  {configFields.agency.enabled && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="agency" className="text-sm font-medium text-foreground">
+                        Instansi / tim kerja asal {configFields.agency.required && <span className="text-destructive">*</span>}
+                      </Label>
+                      <Input
+                        id="agency"
+                        name="agency"
+                        required={configFields.agency.required}
+                        defaultValue={oldValues.agency ?? ''}
+                        placeholder="Nama instansi atau tim kerja"
+                        className="h-11 sm:h-12 text-base"
+                      />
+                    </div>
+                  )}
 
-              {configFields.agency.enabled && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="agency" className="text-sm font-medium text-foreground">
-                    Instansi / tim kerja asal {configFields.agency.required && <span className="text-destructive">*</span>}
-                  </Label>
-                  <Input
-                    id="agency"
-                    name="agency"
-                    required={configFields.agency.required}
-                    defaultValue={oldValues.agency ?? (isInternal ? 'BBKK Tanjung Priok' : '')}
-                    placeholder="Nama instansi atau tim kerja"
-                    className="h-12 text-base"
-                  />
-                </div>
-              )}
-
-              {configFields.position.enabled && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="position" className="text-sm font-medium text-foreground">
-                    Jabatan kedinasan {configFields.position.required && <span className="text-destructive">*</span>}
-                  </Label>
-                  <Input
-                    id="position"
-                    name="position"
-                    required={configFields.position.required}
-                    defaultValue={oldValues.position ?? ''}
-                    placeholder="Contoh: Epidemiolog Kesehatan Ahli Muda"
-                    className="h-12 text-base"
-                  />
+                  {configFields.position.enabled && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="position" className="text-sm font-medium text-foreground">
+                        Jabatan kedinasan {configFields.position.required && <span className="text-destructive">*</span>}
+                      </Label>
+                      <Input
+                        id="position"
+                        name="position"
+                        required={configFields.position.required}
+                        defaultValue={oldValues.position ?? ''}
+                        placeholder="Contoh: Epidemiolog Kesehatan"
+                        className="h-11 sm:h-12 text-base"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -294,7 +329,7 @@ export function PresensiForm({
                     required={configFields.phone.required}
                     defaultValue={oldValues.phone ?? ''}
                     placeholder="08xxxxxxxxxx"
-                    className="h-12 text-base font-mono"
+                    className="h-11 sm:h-12 text-base font-mono"
                   />
                 </div>
               )}
@@ -310,23 +345,29 @@ export function PresensiForm({
                     required={configFields.address.required}
                     defaultValue={oldValues.address ?? ''}
                     placeholder="Alamat lengkap"
-                    className="h-12 text-base"
+                    className="h-11 sm:h-12 text-base"
                   />
                 </div>
               )}
             </div>
 
             {(configFields.coordinates.enabled || isGeofenceEnforced) && (
-              <div className="py-6 space-y-2.5">
-                <Label htmlFor="coordinates" className="text-sm font-medium text-foreground flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-primary shrink-0" />
-                  <span>
-                    Koordinat lokasi GPS{' '}
-                    {(configFields.coordinates.required || (isGeofenceEnforced && isGeofenceStrictMode)) && (
-                      <span className="text-destructive">*</span>
-                    )}
-                  </span>
-                </Label>
+              <div className="py-6 space-y-3">
+                <div className="space-y-0.5">
+                  <Label htmlFor="coordinates" className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-primary shrink-0" />
+                    <span>
+                      Lokasi Kehadiran (GPS){' '}
+                      {(configFields.coordinates.required || (isGeofenceEnforced && isGeofenceStrictMode)) && (
+                        <span className="text-destructive">*</span>
+                      )}
+                    </span>
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {geofenceHint ??
+                      'Deteksi titik koordinat perangkat untuk verifikasi kehadiran di lokasi kegiatan.'}
+                  </p>
+                </div>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <Input
                     id="coordinates"
@@ -336,14 +377,14 @@ export function PresensiForm({
                     value={coordinates}
                     onChange={(e) => setCoordinates(e.target.value)}
                     placeholder="-6.106600, 106.883200"
-                    className="h-12 text-base font-mono"
+                    className="h-11 sm:h-12 text-base font-mono"
                   />
                   <Button
                     type="button"
                     size="lg"
                     onClick={handleDetectGps}
                     disabled={gpsStatus === 'loading'}
-                    className="shrink-0 cursor-pointer"
+                    className="shrink-0 h-11 sm:h-12 cursor-pointer"
                   >
                     {gpsStatus === 'loading' ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -366,7 +407,7 @@ export function PresensiForm({
                       setGpsStatus('success');
                       setGpsMessage('Titik Kantor Induk BBKK Tanjung Priok disetel.');
                     }}
-                    className="inline-flex items-center min-h-12 px-3 rounded-lg text-xs font-semibold text-primary hover:bg-accent/60 cursor-pointer"
+                    className="inline-flex items-center min-h-10 px-2.5 -ml-2.5 rounded-lg text-xs font-semibold text-primary hover:bg-accent/60 cursor-pointer"
                   >
                     Gunakan titik Kantor Induk BBKK Tanjung Priok
                   </button>
@@ -381,14 +422,14 @@ export function PresensiForm({
 
             {configFields.transport.enabled && (
               <div className="py-6 space-y-4">
-                <label className="flex items-center gap-3 cursor-pointer min-h-12">
+                <label className={`flex items-center gap-3 cursor-pointer min-h-12 px-4 rounded-lg border transition-colors ${hasTransport ? 'border-primary/40 bg-accent/50' : 'border-border bg-muted/30 hover:bg-muted/60'}`}>
                   <input
                     type="checkbox"
                     name="has_transport"
                     value="1"
                     checked={hasTransport}
-                    onChange={(e) => setHasTransport(e.target.checked)}
-                    className="w-5 h-5 rounded border-input accent-primary"
+                    onChange={(e) => setTransportChecked(e.target.checked)}
+                    className="w-4 h-4 rounded border-input accent-primary"
                   />
                   <span className="text-sm font-semibold text-foreground">
                     Ada biaya penggantian transport
@@ -396,32 +437,34 @@ export function PresensiForm({
                 </label>
 
                 {hasTransport && (
-                  <div className="space-y-3 pt-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="bank_name" className="text-sm font-medium text-foreground">
-                        Nama bank <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="bank_name"
-                        name="bank_name"
-                        required
-                        defaultValue={oldValues.bank_name ?? ''}
-                        placeholder="BRI / Mandiri / BNI / BCA"
-                        className="h-12 text-base"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="bank_account_no" className="text-sm font-medium text-foreground">
-                        Nomor rekening <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="bank_account_no"
-                        name="bank_account_no"
-                        required
-                        defaultValue={oldValues.bank_account_no ?? ''}
-                        placeholder="Nomor rekening tanpa spasi"
-                        className="h-12 text-base font-mono"
-                      />
+                  <div className="space-y-4 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="bank_name" className="text-sm font-medium text-foreground">
+                          Nama bank <span className="text-destructive">*</span>
+                        </Label>
+                        <Input
+                          id="bank_name"
+                          name="bank_name"
+                          required
+                          defaultValue={oldValues.bank_name ?? ''}
+                          placeholder="BRI / Mandiri / BNI / BCA"
+                          className="h-11 sm:h-12 text-base"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="bank_account_no" className="text-sm font-medium text-foreground">
+                          Nomor rekening <span className="text-destructive">*</span>
+                        </Label>
+                        <Input
+                          id="bank_account_no"
+                          name="bank_account_no"
+                          required
+                          defaultValue={oldValues.bank_account_no ?? ''}
+                          placeholder="Nomor rekening tanpa spasi"
+                          className="h-11 sm:h-12 text-base font-mono"
+                        />
+                      </div>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="bank_account_name" className="text-sm font-medium text-foreground">
@@ -433,7 +476,7 @@ export function PresensiForm({
                         required
                         defaultValue={oldValues.bank_account_name ?? ''}
                         placeholder="Sesuai buku tabungan"
-                        className="h-12 text-base"
+                        className="h-11 sm:h-12 text-base"
                       />
                     </div>
                   </div>
@@ -466,12 +509,12 @@ export function PresensiForm({
                 type="submit"
                 size="lg"
                 disabled={submitting}
-                className="w-full min-h-13 text-base font-semibold cursor-pointer"
+                className="w-full min-h-12 sm:min-h-13 text-base font-semibold cursor-pointer"
               >
                 {submitting && <Loader2 className="w-5 h-5 animate-spin" />}
                 {submitting
                   ? 'Mengirim Presensi...'
-                  : 'Kirim Presensi & Lanjut Evaluasi IKM'}
+                  : 'Kirim Presensi & Lanjut Evaluasi Kegiatan'}
               </Button>
             </div>
           </form>

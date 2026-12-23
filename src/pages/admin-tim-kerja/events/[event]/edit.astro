@@ -1,12 +1,19 @@
 ---
 import { asc, eq } from 'drizzle-orm';
 import AppLayout from '@/layouts/AppLayout.astro';
-import { EventForm } from '@/components/EventForm';
+import { EventForm, type EventWorkLocationOption } from '@/components/EventForm';
 import { db } from '@/db';
-import { events, rooms } from '@/db/schema';
+import { events, rooms, workLocations } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { getBookedRoomsForSlot } from '@/lib/collision';
-import { resolveConfigFields } from '@/lib/config-fields';
+import {
+  DEFAULT_EVENT_GEOFENCE,
+  resolveConfigFields,
+  resolveEventGeofence,
+  serializeEventConfig,
+  type EventGeofenceConfig,
+} from '@/lib/config-fields';
+import type { LocationType } from '@/lib/enums';
 import { parseEventFormData, validateEventInput } from '@/lib/event-validation';
 import { getClientIp } from '@/lib/request';
 import { getTomorrowDateString, minutesToTime, timeToMinutes } from '@/lib/time';
@@ -23,16 +30,44 @@ if (event.createdBy !== user.id && !isSuperAdmin) {
   return new Response('Forbidden', { status: 403 });
 }
 
-const activeRooms = await db
-  .select({ id: rooms.id, name: rooms.name, capacity: rooms.capacity })
-  .from(rooms)
-  .where(eq(rooms.isActive, true))
-  .orderBy(asc(rooms.name));
+const [activeRooms, rawWorkLocations] = await Promise.all([
+  db
+    .select({ id: rooms.id, name: rooms.name, capacity: rooms.capacity })
+    .from(rooms)
+    .where(eq(rooms.isActive, true))
+    .orderBy(asc(rooms.name)),
+  db
+    .select({
+      id: workLocations.id,
+      name: workLocations.name,
+      type: workLocations.type,
+      latitude: workLocations.latitude,
+      longitude: workLocations.longitude,
+      radiusMeters: workLocations.radiusMeters,
+    })
+    .from(workLocations)
+    .where(eq(workLocations.isActive, true))
+    .orderBy(asc(workLocations.name)),
+]);
+
+const activeWorkLocations: EventWorkLocationOption[] = rawWorkLocations.map((loc) => ({
+  ...loc,
+  type: loc.type as LocationType,
+}));
 
 const scheduleLocked =
   !isSuperAdmin && (event.status === 'APPROVED' || event.status === 'CLOSED');
 const enforceTomorrow =
   !isSuperAdmin && (event.status === 'PENDING' || event.status === 'REJECTED');
+
+const savedGeofence = resolveEventGeofence(event.configFields);
+const fallbackGeofence: EventGeofenceConfig = {
+  ...DEFAULT_EVENT_GEOFENCE,
+  mode: activeWorkLocations.length > 0 ? 'work_location' : 'custom',
+  workLocationId: activeWorkLocations[0]?.id ?? null,
+  radiusMeters:
+    activeWorkLocations[0]?.radiusMeters ?? DEFAULT_EVENT_GEOFENCE.radiusMeters,
+};
 
 let errors: string[] = [];
 let initialValues = {
@@ -43,6 +78,7 @@ let initialValues = {
   endTime: minutesToTime(event.endMinutes),
   workUnit: event.workUnit,
   configFields: resolveConfigFields(event.configFields),
+  geofence: savedGeofence ?? fallbackGeofence,
 };
 
 if (Astro.request.method === 'POST') {
@@ -56,6 +92,7 @@ if (Astro.request.method === 'POST') {
     endTime: parsed.endTime,
     workUnit: parsed.workUnit,
     configFields: parsed.configFields,
+    geofence: parsed.geofence,
   };
 
   errors = await validateEventInput(parsed, {
@@ -78,13 +115,14 @@ if (Astro.request.method === 'POST') {
   }
 
   if (errors.length === 0) {
+    const serializedConfig = serializeEventConfig(parsed.configFields, parsed.geofence);
     if (scheduleLocked) {
       await db
         .update(events)
         .set({
           title: parsed.title,
           workUnit: parsed.workUnit,
-          configFields: parsed.configFields,
+          configFields: serializedConfig,
         })
         .where(eq(events.id, event.id));
     } else {
@@ -97,7 +135,7 @@ if (Astro.request.method === 'POST') {
           startMinutes: parsed.startMinutes,
           endMinutes: parsed.endMinutes,
           workUnit: parsed.workUnit,
-          configFields: parsed.configFields,
+          configFields: serializedConfig,
         })
         .where(eq(events.id, event.id));
     }
@@ -141,6 +179,7 @@ const initialBookedRooms = scheduleLocked
       actionUrl={`/admin-tim-kerja/events/${encodeURIComponent(event.id)}/edit`}
       eventId={event.id}
       rooms={activeRooms}
+      workLocations={activeWorkLocations}
       minDate={enforceTomorrow ? getTomorrowDateString() : undefined}
       scheduleLocked={scheduleLocked}
       initialBookedRooms={initialBookedRooms}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, LocateFixed, Lock, MapPin, Unlock } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,9 +7,25 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import type { BookedRoomInfo } from '@/lib/collision';
-import { CONFIG_FIELD_META, type ResolvedConfigFields } from '@/lib/config-fields';
+import {
+  CONFIG_FIELD_META,
+  DEFAULT_EVENT_GEOFENCE,
+  type EventGeofenceConfig,
+  type EventGeofenceMode,
+  type ResolvedConfigFields,
+} from '@/lib/config-fields';
+import { LOCATION_TYPE_LABELS, type LocationType } from '@/lib/enums';
 import { toast } from '@/lib/toast';
 import { usePageshowReset } from '@/lib/use-pageshow-reset';
+
+export interface EventWorkLocationOption {
+  id: string;
+  name: string;
+  type: LocationType;
+  latitude: string;
+  longitude: string;
+  radiusMeters: number;
+}
 
 interface RoomOption {
   id: string;
@@ -22,6 +38,7 @@ interface EventFormProps {
   actionUrl: string;
   eventId?: string;
   rooms: RoomOption[];
+  workLocations?: EventWorkLocationOption[];
   minDate?: string;
   scheduleLocked?: boolean;
   initialBookedRooms?: Record<string, BookedRoomInfo>;
@@ -33,6 +50,7 @@ interface EventFormProps {
     endTime: string;
     workUnit: string;
     configFields: ResolvedConfigFields;
+    geofence?: EventGeofenceConfig;
   };
   errors?: string[];
 }
@@ -42,13 +60,23 @@ export function EventForm({
   actionUrl,
   eventId,
   rooms,
+  workLocations = [],
   minDate,
   scheduleLocked = false,
   initialBookedRooms = {},
   initialValues,
   errors = [],
 }: EventFormProps) {
+  const defaultGeo: EventGeofenceConfig = initialValues.geofence ?? {
+    ...DEFAULT_EVENT_GEOFENCE,
+    mode: workLocations.length > 0 ? 'work_location' : 'custom',
+    workLocationId: workLocations[0]?.id ?? null,
+    radiusMeters: workLocations[0]?.radiusMeters ?? DEFAULT_EVENT_GEOFENCE.radiusMeters,
+  };
+
   const [fields, setFields] = useState<ResolvedConfigFields>(initialValues.configFields);
+  const [geofence, setGeofence] = useState<EventGeofenceConfig>(defaultGeo);
+  const [detectingGeo, setDetectingGeo] = useState(false);
   const [roomId, setRoomId] = useState(initialValues.roomId);
   const [eventDate, setEventDate] = useState(initialValues.eventDate);
   const [startTime, setStartTime] = useState(initialValues.startTime);
@@ -127,10 +155,67 @@ export function EventForm({
   const allRoomsBooked = !scheduleLocked && rooms.length > 0 && bookedCount === rooms.length;
 
   const toggleField = (key: keyof ResolvedConfigFields, checked: boolean) => {
+    if (key === 'coordinates' && geofence.enabled) return;
     setFields((prev) => ({
       ...prev,
       [key]: { enabled: checked, required: checked },
     }));
+  };
+
+  const handleToggleGeofence = (enabled: boolean) => {
+    setGeofence((prev) => {
+      const nextMode: EventGeofenceMode =
+        workLocations.length === 0 && prev.mode !== 'custom' ? 'custom' : prev.mode;
+      const nextLocId =
+        nextMode === 'work_location'
+          ? prev.workLocationId ?? workLocations[0]?.id ?? null
+          : prev.workLocationId;
+      return {
+        ...prev,
+        enabled,
+        mode: nextMode,
+        workLocationId: nextLocId,
+      };
+    });
+    if (enabled) {
+      setFields((prev) => ({
+        ...prev,
+        coordinates: { enabled: true, required: true },
+      }));
+    }
+  };
+
+  const handleSelectWorkLocation = (locId: string) => {
+    const found = workLocations.find((l) => l.id === locId);
+    setGeofence((prev) => ({
+      ...prev,
+      workLocationId: locId || null,
+      radiusMeters: found ? found.radiusMeters : prev.radiusMeters,
+    }));
+  };
+
+  const handleDetectCurrentCoords = () => {
+    if (!navigator.geolocation) {
+      toast.error('Browser tidak mendukung Geolocation.');
+      return;
+    }
+    setDetectingGeo(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeofence((prev) => ({
+          ...prev,
+          latitude: pos.coords.latitude.toFixed(6),
+          longitude: pos.coords.longitude.toFixed(6),
+        }));
+        setDetectingGeo(false);
+        toast.success('Titik koordinat lokasi saat ini berhasil diambil.');
+      },
+      () => {
+        setDetectingGeo(false);
+        toast.error('Gagal mengambil koordinat GPS perangkat.');
+      },
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 10000 }
+    );
   };
 
   return (
@@ -141,7 +226,7 @@ export function EventForm({
       className="space-y-6"
     >
       {errors.length > 0 && (
-        <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-900">
+        <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200">
           <AlertDescription>
             <ul className="list-disc list-inside space-y-1 text-xs font-medium">
               {errors.map((err, idx) => (
@@ -153,7 +238,7 @@ export function EventForm({
       )}
 
       {scheduleLocked && (
-        <Alert className="bg-amber-50 border-amber-200 text-amber-900">
+        <Alert className="bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/50 dark:border-amber-800/60 dark:text-amber-200">
           <AlertDescription className="text-xs font-medium">
             Kegiatan sudah disetujui atau ditutup — jadwal, jam, dan ruang rapat terkunci bagi Admin Tim Kerja. Anda tetap dapat memperbarui judul, tim kerja, dan kolom formulir presensi.
           </AlertDescription>
@@ -293,9 +378,273 @@ export function EventForm({
       </Card>
 
       <Card className="py-0 gap-0">
+        <CardHeader className="px-5 py-4 border-b border-border flex flex-row items-center justify-between gap-4">
+          <div className="space-y-0.5 min-w-0">
+            <CardTitle className="text-base font-bold flex items-center gap-2">
+              {geofence.enabled ? (
+                <Lock className="w-4 h-4 text-primary shrink-0" />
+              ) : (
+                <Unlock className="w-4 h-4 text-muted-foreground shrink-0" />
+              )}
+              <span>Kunci Lokasi &amp; Geofencing</span>
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Aktifkan bila daftar hadir hanya boleh diisi peserta yang berada dalam radius lokasi kegiatan.
+            </p>
+          </div>
+          <Switch
+            checked={geofence.enabled}
+            onCheckedChange={handleToggleGeofence}
+            aria-label="Aktifkan Kunci Lokasi dan Geofencing"
+          />
+        </CardHeader>
+
+        <CardContent className="p-5 sm:p-6 space-y-4">
+          <input type="hidden" name="geofence_enabled" value={geofence.enabled ? '1' : '0'} />
+          <input type="hidden" name="geofence_mode" value={geofence.mode} />
+          <input
+            type="hidden"
+            name="geofence_work_location_id"
+            value={geofence.workLocationId ?? ''}
+          />
+          {geofence.mode !== 'custom' && (
+            <>
+              <input type="hidden" name="geofence_custom_name" value={geofence.customName} />
+              <input type="hidden" name="geofence_latitude" value={geofence.latitude} />
+              <input type="hidden" name="geofence_longitude" value={geofence.longitude} />
+            </>
+          )}
+          {geofence.mode === 'all_locations' && (
+            <input
+              type="hidden"
+              name="geofence_radius_meters"
+              value={String(geofence.radiusMeters)}
+            />
+          )}
+
+          {!geofence.enabled ? (
+            <div className="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
+              Kunci lokasi <strong className="text-foreground">nonaktif</strong> untuk kegiatan ini — peserta dapat mengisi daftar hadir tanpa pembatasan jarak radius GPS.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold text-foreground">
+                  Sumber Titik Lokasi
+                </Label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={workLocations.length === 0}
+                    onClick={() =>
+                      setGeofence((prev) => ({
+                        ...prev,
+                        mode: 'work_location',
+                        workLocationId: prev.workLocationId ?? workLocations[0]?.id ?? null,
+                      }))
+                    }
+                    className={`p-3 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                      geofence.mode === 'work_location'
+                        ? 'border-primary bg-accent/60 text-foreground ring-1 ring-primary'
+                        : 'border-border bg-card hover:bg-muted/50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Lokasi Kerja Tertentu</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                      Pilih 1 kantor / wilker terdaftar
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={workLocations.length === 0}
+                    onClick={() => setGeofence((prev) => ({ ...prev, mode: 'all_locations' }))}
+                    className={`p-3 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                      geofence.mode === 'all_locations'
+                        ? 'border-primary bg-accent/60 text-foreground ring-1 ring-primary'
+                        : 'border-border bg-card hover:bg-muted/50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Semua Lokasi BBKK</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                      Terima di semua kantor/wilker aktif
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setGeofence((prev) => ({ ...prev, mode: 'custom' }))}
+                    className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                      geofence.mode === 'custom'
+                        ? 'border-primary bg-accent/60 text-foreground ring-1 ring-primary'
+                        : 'border-border bg-card hover:bg-muted/50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Titik Koordinat Kustom</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                      Tentukan titik GPS &amp; radius sendiri
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {geofence.mode === 'work_location' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <Label htmlFor="geo_work_loc" className="text-xs font-medium">
+                      Pilih lokasi kerja BBKK *
+                    </Label>
+                    <select
+                      id="geo_work_loc"
+                      value={geofence.workLocationId ?? ''}
+                      onChange={(e) => handleSelectWorkLocation(e.target.value)}
+                      className="w-full h-11 rounded-lg border border-input bg-card px-3 text-sm"
+                    >
+                      <option value="">-- Pilih Lokasi Kerja --</option>
+                      {workLocations.map((loc) => (
+                        <option key={loc.id} value={loc.id}>
+                          {loc.name} ({LOCATION_TYPE_LABELS[loc.type] ?? loc.type} — default {loc.radiusMeters} m)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="geo_radius_loc" className="text-xs font-medium">
+                      Batas radius (meter) *
+                    </Label>
+                    <Input
+                      id="geo_radius_loc"
+                      name="geofence_radius_meters"
+                      type="number"
+                      min={10}
+                      max={10000}
+                      required
+                      value={geofence.radiusMeters}
+                      onChange={(e) =>
+                        setGeofence((prev) => ({
+                          ...prev,
+                          radiusMeters: Number(e.target.value) || 0,
+                        }))
+                      }
+                      className="h-11 font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {geofence.mode === 'all_locations' && (
+                <div className="rounded-lg border border-primary/25 bg-accent/40 px-4 py-3 text-xs text-foreground flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <div>
+                    Peserta dapat melakukan presensi dari salah satu dari{' '}
+                    <strong>{workLocations.length} lokasi kerja aktif</strong> BBKK Tanjung Priok sesuai batas radius masing-masing titik.
+                  </div>
+                </div>
+              )}
+
+              {geofence.mode === 'custom' && (
+                <div className="space-y-4 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <Label htmlFor="geofence_custom_name" className="text-xs font-medium">
+                        Nama tempat / lokasi kegiatan *
+                      </Label>
+                      <Input
+                        id="geofence_custom_name"
+                        name="geofence_custom_name"
+                        required
+                        value={geofence.customName}
+                        onChange={(e) =>
+                          setGeofence((prev) => ({ ...prev, customName: e.target.value }))
+                        }
+                        placeholder="Contoh: Gedung Kantor Induk BBKK / Hotel Mercure Ancol"
+                        className="h-11"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="geofence_radius_custom" className="text-xs font-medium">
+                        Batas radius (meter) *
+                      </Label>
+                      <Input
+                        id="geofence_radius_custom"
+                        name="geofence_radius_meters"
+                        type="number"
+                        min={10}
+                        max={10000}
+                        required
+                        value={geofence.radiusMeters}
+                        onChange={(e) =>
+                          setGeofence((prev) => ({
+                            ...prev,
+                            radiusMeters: Number(e.target.value) || 0,
+                          }))
+                        }
+                        className="h-11 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div className="sm:col-span-4 space-y-1.5">
+                      <Label htmlFor="geofence_latitude" className="text-xs font-medium">
+                        Latitude *
+                      </Label>
+                      <Input
+                        id="geofence_latitude"
+                        name="geofence_latitude"
+                        required
+                        value={geofence.latitude}
+                        onChange={(e) =>
+                          setGeofence((prev) => ({ ...prev, latitude: e.target.value }))
+                        }
+                        placeholder="-6.106600"
+                        className="h-11 font-mono"
+                      />
+                    </div>
+                    <div className="sm:col-span-4 space-y-1.5">
+                      <Label htmlFor="geofence_longitude" className="text-xs font-medium">
+                        Longitude *
+                      </Label>
+                      <Input
+                        id="geofence_longitude"
+                        name="geofence_longitude"
+                        required
+                        value={geofence.longitude}
+                        onChange={(e) =>
+                          setGeofence((prev) => ({ ...prev, longitude: e.target.value }))
+                        }
+                        placeholder="106.883200"
+                        className="h-11 font-mono"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleDetectCurrentCoords}
+                        disabled={detectingGeo}
+                        className="w-full h-11 cursor-pointer"
+                      >
+                        {detectingGeo ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <LocateFixed className="w-4 h-4 text-primary" />
+                        )}
+                        {detectingGeo ? 'Mendeteksi...' : 'Ambil Titik GPS Saat Ini'}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="py-0 gap-0">
         <CardHeader className="px-5 py-4 border-b border-border">
           <CardTitle className="text-base font-bold">
-            Konfigurasi Kolom Formulir Presensi
+            Formulir Presensi
           </CardTitle>
           <p className="text-xs text-muted-foreground mt-0.5">
             Tentukan kolom apa saja yang wajib diisi Peserta saat memindai QR Code.
@@ -303,7 +652,8 @@ export function EventForm({
         </CardHeader>
         <CardContent className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-3">
           {CONFIG_FIELD_META.map((item) => {
-            const active = fields[item.key].enabled;
+            const lockedByGeofence = item.key === 'coordinates' && geofence.enabled;
+            const active = lockedByGeofence || fields[item.key].enabled;
             return (
               <div
                 key={item.key}
@@ -318,10 +668,15 @@ export function EventForm({
                 />
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-foreground">{item.label}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">{item.description}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    {lockedByGeofence
+                      ? 'Aktif otomatis selama Kunci Lokasi dinyalakan'
+                      : item.description}
+                  </div>
                 </div>
                 <Switch
                   checked={active}
+                  disabled={lockedByGeofence}
                   onCheckedChange={(checked) => toggleField(item.key, checked)}
                 />
               </div>

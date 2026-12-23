@@ -16,9 +16,32 @@ export interface FieldConfigState {
 }
 
 export type ResolvedConfigFields = Record<ConfigFieldKey, FieldConfigState>;
+
+export type EventGeofenceMode = 'all_locations' | 'work_location' | 'custom';
+
+export interface EventGeofenceConfig {
+  enabled: boolean;
+  mode: EventGeofenceMode;
+  workLocationId: string | null;
+  customName: string;
+  latitude: string;
+  longitude: string;
+  radiusMeters: number;
+}
+
+export const DEFAULT_EVENT_GEOFENCE: EventGeofenceConfig = {
+  enabled: false,
+  mode: 'all_locations',
+  workLocationId: null,
+  customName: '',
+  latitude: '',
+  longitude: '',
+  radiusMeters: 100,
+};
+
 export type StoredConfigFields =
-  | ResolvedConfigFields
-  | Record<string, boolean>
+  | (ResolvedConfigFields & { geofence?: EventGeofenceConfig })
+  | Record<string, unknown>
   | { fields: string[] }
   | string[];
 
@@ -99,4 +122,52 @@ export function isFieldActive(raw: unknown, field: ConfigFieldKey): boolean {
 
 export function isFieldRequired(raw: unknown, field: ConfigFieldKey): boolean {
   return resolveConfigFields(raw)[field].required;
+}
+
+export function resolveEventGeofence(raw: unknown): EventGeofenceConfig | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const rawGeo = (raw as Record<string, unknown>).geofence;
+  if (!rawGeo || typeof rawGeo !== 'object' || Array.isArray(rawGeo)) {
+    return null;
+  }
+
+  const geo = rawGeo as Record<string, unknown>;
+  const modeRaw = String(geo.mode ?? 'all_locations');
+  const mode: EventGeofenceMode =
+    modeRaw === 'work_location' || modeRaw === 'custom'
+      ? modeRaw
+      : 'all_locations';
+  const radiusNum = Number(geo.radiusMeters);
+  const radiusMeters =
+    Number.isFinite(radiusNum) && radiusNum >= 10
+      ? Math.min(10000, Math.round(radiusNum))
+      : DEFAULT_EVENT_GEOFENCE.radiusMeters;
+
+  return {
+    enabled: Boolean(geo.enabled),
+    mode,
+    workLocationId:
+      typeof geo.workLocationId === 'string' && geo.workLocationId.trim()
+        ? geo.workLocationId.trim()
+        : null,
+    customName: typeof geo.customName === 'string' ? geo.customName.trim() : '',
+    latitude: typeof geo.latitude === 'string' ? geo.latitude.trim() : '',
+    longitude: typeof geo.longitude === 'string' ? geo.longitude.trim() : '',
+    radiusMeters,
+  };
+}
+
+export function serializeEventConfig(
+  fields: ResolvedConfigFields,
+  geofence: EventGeofenceConfig
+): StoredConfigFields {
+  const effectiveFields: ResolvedConfigFields = geofence.enabled
+    ? { ...fields, coordinates: { enabled: true, required: true } }
+    : fields;
+  return {
+    ...effectiveFields,
+    geofence,
+  };
 }
