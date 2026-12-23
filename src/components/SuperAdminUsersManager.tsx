@@ -343,7 +343,7 @@ export function SuperAdminUsersManager({
             className="space-y-4"
           >
             {modalError && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-medium">
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200 text-xs font-medium">
                 {modalError}
               </div>
             )}

@@ -147,7 +147,7 @@ export function PimpinanModal({
           )}
 
           {error && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-medium">
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200 text-xs font-medium">
               {error}
             </div>
           )}
@@ -204,8 +204,8 @@ export function PimpinanModal({
           </div>
 
           {signature && (
-            <div className="p-2.5 rounded-lg border border-border bg-muted/40 text-center">
-              <div className="text-xs font-medium text-muted-foreground mb-1">
+            <div className="p-2.5 rounded-lg border border-border bg-white text-center">
+              <div className="text-xs font-medium text-slate-600 mb-1">
                 Pratinjau Tanda Tangan Aktif
               </div>
               <img

@@ -42,7 +42,7 @@ export function ConfirmDialog({
       <DialogContent className="max-w-md" showCloseButton={!submitting}>
         <DialogHeader className="text-left">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-red-50 border border-red-200 text-destructive flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-red-50 border border-red-200 text-destructive dark:bg-red-950/50 dark:border-red-800/60 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div className="space-y-1">

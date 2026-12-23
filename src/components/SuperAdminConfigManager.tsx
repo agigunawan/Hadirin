@@ -325,8 +325,8 @@ export function SuperAdminConfigManager({
               <div
                 className={`p-3.5 rounded-lg border text-xs font-medium ${
                   testResult.isValid
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-red-50 border-red-200 text-red-900'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-800/60 dark:text-emerald-200'
+                    : 'bg-red-50 border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200'
                 }`}
               >
                 {testResult.message}

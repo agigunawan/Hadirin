@@ -148,7 +148,7 @@ export function SignatoriesManager({ signatories }: SignatoriesManagerProps) {
                 </div>
 
                 {row.signatureData && (
-                  <div className="p-2 rounded-lg border border-border bg-muted/40">
+                  <div className="p-2 rounded-lg border border-border bg-white">
                     <img
                       src={row.signatureData}
                       alt={`TTD ${row.name}`}
@@ -240,7 +240,7 @@ export function SignatoriesManager({ signatories }: SignatoriesManagerProps) {
                       <img
                         src={row.signatureData}
                         alt={`TTD ${row.name}`}
-                        className="h-12 max-w-32 object-contain rounded border border-border bg-card p-1"
+                        className="h-12 max-w-32 object-contain rounded border border-border bg-white p-1"
                       />
                     ) : (
                       <span className="text-xs text-muted-foreground">Belum ada gambar</span>
@@ -377,7 +377,7 @@ export function SignatoriesManager({ signatories }: SignatoriesManagerProps) {
                 <img
                   src={signatureData}
                   alt="Preview"
-                  className="h-16 mx-auto object-contain bg-card rounded-md p-1 border border-border"
+                  className="h-16 mx-auto object-contain bg-white rounded-md p-1 border border-border"
                 />
               )}
               <SignatureCanvas

@@ -27,6 +27,14 @@ const {
       rel="stylesheet"
     />
     <title>{title}</title>
+    <script is:inline>
+      (() => {
+        try {
+          const isDark = localStorage.getItem('hadirin-theme') === 'dark';
+          document.documentElement.classList.toggle('dark', isDark);
+        } catch {}
+      })();
+    </script>
     <ClientRouter />
   </head>
   <body class={bodyClass}>
@@ -68,6 +76,13 @@ const {
             skeleton.classList.remove('hidden');
           }
         }, 120);
+      });
+
+      document.addEventListener('astro:before-swap', (event) => {
+        try {
+          const isDark = localStorage.getItem('hadirin-theme') === 'dark';
+          event.newDocument.documentElement.classList.toggle('dark', isDark);
+        } catch {}
       });
 
       document.addEventListener('astro:after-swap', () => {

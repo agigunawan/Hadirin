@@ -127,14 +127,14 @@ export function SignatureCanvas({
         </div>
       </div>
 
-      <div className="relative rounded-lg border border-dashed border-input bg-card overflow-hidden">
+      <div className="relative rounded-lg border border-dashed border-input bg-white overflow-hidden">
         <canvas
           ref={canvasRef}
           style={{ height: `${height}px`, touchAction: 'none' }}
           className="w-full block cursor-crosshair"
         />
         {!value && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-slate-400">
             Goreskan tanda tangan di area ini
           </div>
         )}

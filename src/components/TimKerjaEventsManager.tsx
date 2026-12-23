@@ -182,7 +182,7 @@ export function TimKerjaEventsManager({
                   </div>
 
                   {ev.status === 'REJECTED' && ev.rejectionNote && (
-                    <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                    <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200">
                       <strong>Alasan ditolak:</strong> {ev.rejectionNote}
                     </div>
                   )}
@@ -252,7 +252,7 @@ export function TimKerjaEventsManager({
                       href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
                       data-astro-reload
                       data-astro-prefetch="false"
-                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium"
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium dark:bg-red-950/40"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       PDF
@@ -309,7 +309,7 @@ export function TimKerjaEventsManager({
                         {ev.workUnit}
                       </div>
                       {ev.status === 'REJECTED' && ev.rejectionNote && (
-                        <div className="mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                        <div className="mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200">
                           <strong>Alasan ditolak:</strong> {ev.rejectionNote}
                         </div>
                       )}
@@ -402,7 +402,7 @@ export function TimKerjaEventsManager({
                           href={`/api/events/${encodeURIComponent(ev.id)}/export-pdf`}
                           data-astro-reload
                           data-astro-prefetch="false"
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium hover:bg-red-100"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-destructive/20 text-destructive bg-red-50 text-xs font-medium hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           PDF

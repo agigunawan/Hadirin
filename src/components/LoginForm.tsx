@@ -41,13 +41,13 @@ export function LoginForm({
 
       <CardContent className="p-6">
         {info && (
-          <Alert className="mb-5 bg-sky-50 border-sky-200 text-sky-900">
+          <Alert className="mb-5 bg-sky-50 border-sky-200 text-sky-900 dark:bg-sky-950/50 dark:border-sky-800/60 dark:text-sky-200">
             <AlertDescription>{info}</AlertDescription>
           </Alert>
         )}
 
         {error && (
-          <Alert variant="destructive" className="mb-5 bg-red-50 border-red-200 text-red-900">
+          <Alert variant="destructive" className="mb-5 bg-red-50 border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
