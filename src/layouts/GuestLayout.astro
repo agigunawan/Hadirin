@@ -13,28 +13,39 @@ const { title = 'Daftar Hadir Online' } = Astro.props;
   bodyClass="min-h-screen bg-background text-foreground antialiased flex flex-col justify-between"
 >
   <header class="bg-card border-b border-border sticky top-0 z-30">
-    <div class="max-w-xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+    <div
+      aria-hidden="true"
+      class="h-1 w-full bg-gradient-to-r from-[#047857] via-[#00a6a6] to-[#f59e0b]"
+    />
+    <div class="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg bg-primary flex items-center justify-center text-primary-foreground shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </div>
-        <div class="min-w-0">
-          <div class="text-base font-extrabold tracking-tight text-foreground leading-tight">
-            Hadir<span class="text-primary">In</span>
+        <img
+          src="/logo-bbkk.png"
+          alt="Logo Kemenkes BBKK Tanjung Priok"
+          class="h-8 sm:h-9 w-auto object-contain shrink-0 dark:bg-white/95 dark:px-2 dark:py-0.5 dark:rounded-md"
+          width="90"
+          height="36"
+        />
+        <span class="hidden sm:block h-6 w-px bg-border shrink-0" aria-hidden="true" />
+        <div class="hidden sm:flex items-center gap-1.5 shrink-0">
+          <div class="w-6 h-6 rounded-md bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
           </div>
-          <p class="text-xs text-muted-foreground truncate">BBKK Tanjung Priok</p>
+          <span class="text-sm font-extrabold tracking-tight text-foreground leading-none">
+            Hadir<span class="text-primary">In</span>
+          </span>
         </div>
       </div>
 
-      <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-accent text-accent-foreground border border-primary/20 shrink-0">
+      <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-accent text-accent-foreground border border-primary/20 shrink-0">
         Daftar Hadir
       </span>
     </div>
   </header>
 
-  <main class="flex-1 max-w-xl w-full mx-auto px-4 py-6 sm:py-8">
+  <main class="flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
     <div id="page-nav-skeleton" class="hidden space-y-5" aria-hidden="true">
       <div class="rounded-xl border border-border bg-card p-6 space-y-3">
         <div class="h-4 w-36 rounded bg-muted animate-pulse" />
@@ -55,9 +66,11 @@ const { title = 'Daftar Hadir Online' } = Astro.props;
   </main>
 
   <footer class="py-5 text-center text-xs text-muted-foreground border-t border-border bg-card">
-    <div class="max-w-xl mx-auto px-4">
-      <p class="font-medium text-foreground">Balai Besar Kekarantinaan Kesehatan Tanjung Priok</p>
-      <p class="mt-0.5">Kementerian Kesehatan RI</p>
+    <div class="max-w-2xl mx-auto px-4 sm:px-6 space-y-0.5">
+      <p class="font-semibold text-foreground tracking-[-0.01em]">
+        Balai Besar Kekarantinaan Kesehatan Tanjung Priok
+      </p>
+      <p>Kementerian Kesehatan Republik Indonesia</p>
     </div>
   </footer>
 </BaseLayout>
