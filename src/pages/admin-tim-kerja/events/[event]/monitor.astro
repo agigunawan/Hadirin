@@ -8,7 +8,7 @@ import {
 import { db } from '@/db';
 import { attendees, evaluations, events, rooms } from '@/db/schema';
 import { resolveConfigFields } from '@/lib/config-fields';
-import type { EventStatus, IkmRating } from '@/lib/enums';
+import type { EventStatus } from '@/lib/enums';
 import { getClientIp } from '@/lib/request';
 import { handleAttendeeMonitorAction } from '@/lib/services/attendees';
 import { minutesToTime } from '@/lib/time';
@@ -58,7 +58,7 @@ const [[{ total }], rows] = await Promise.all([
   db
     .select({
       attendee: attendees,
-      rating: evaluations.rating,
+      evaluationId: evaluations.id,
       feedback: evaluations.feedback,
     })
     .from(attendees)
@@ -97,7 +97,7 @@ const mappedRows: AttendeeRow[] = rows.map((r) => ({
         timeZone: 'Asia/Jakarta',
       })
     : '-',
-  evaluationRating: (r.rating as IkmRating | null) ?? null,
+  hasEvaluation: Boolean(r.evaluationId),
   evaluationFeedback: r.feedback,
 }));
 ---

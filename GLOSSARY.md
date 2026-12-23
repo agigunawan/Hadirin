@@ -16,9 +16,9 @@ _Avoid_: Tempat, Ruangan
 Individu internal BBKK maupun eksternal yang tercatat hadir pada suatu Kegiatan beserta identitas kedinasan dan tanda tangan elektroniknya.
 _Avoid_: Tamu, Partisipan
 
-**Evaluasi IKM (`Evaluation`)**:
-Penilaian Indeks Kepuasan Masyarakat dan saran opsional yang diberikan oleh Peserta setelah mengisi presensi.
-_Avoid_: Kuesioner, Feedback
+**Evaluasi Kegiatan (`Evaluation`)**:
+Kritik, saran, dan masukan yang diberikan oleh Peserta setelah mengisi presensi tanpa penilaian rating.
+_Avoid_: Evaluasi IKM, Kuesioner, Feedback
 
 **Profil Penandatangan (`Signatory`)**:
 Master data pejabat penandatangan yang disimpan oleh Admin Tim Kerja sebagai templat untuk dipakai ulang pada berkas SPJ.

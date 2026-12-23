@@ -1,5 +1,5 @@
 ---
-import { asc, count, desc, eq, sql } from 'drizzle-orm';
+import { asc, count, desc, eq } from 'drizzle-orm';
 import AppLayout from '@/layouts/AppLayout.astro';
 import {
   SuperAdminDashboard,
@@ -18,7 +18,7 @@ const [
   [{ pendingEvents }],
   [{ approvedEvents }],
   [{ totalAttendees }],
-  [ikmRow],
+  [evalRow],
   recentRows,
   activeRooms,
   todayEventRows,
@@ -27,17 +27,7 @@ const [
   db.select({ pendingEvents: count() }).from(events).where(eq(events.status, 'PENDING')),
   db.select({ approvedEvents: count() }).from(events).where(eq(events.status, 'APPROVED')),
   db.select({ totalAttendees: count() }).from(attendees),
-  db
-    .select({
-      totalCount: count(),
-      totalScore: sql<number>`COALESCE(SUM(CASE ${evaluations.rating}
-        WHEN 'SANGAT_BAIK' THEN 4
-        WHEN 'BAIK' THEN 3
-        WHEN 'CUKUP' THEN 2
-        WHEN 'KURANG' THEN 1
-        ELSE 0 END), 0)`,
-    })
-    .from(evaluations),
+  db.select({ totalCount: count() }).from(evaluations),
   db
     .select({
       event: events,
@@ -65,12 +55,7 @@ const [
     .orderBy(asc(events.startMinutes)),
 ]);
 
-const totalEvaluations = Number(ikmRow?.totalCount ?? 0);
-const totalScore = Number(ikmRow?.totalScore ?? 0);
-const ikmPercentage =
-  totalEvaluations > 0
-    ? Math.round((totalScore / (totalEvaluations * 4)) * 1000) / 10
-    : 0;
+const totalEvaluations = Number(evalRow?.totalCount ?? 0);
 
 const recentEvents: DashboardRecentEvent[] = recentRows.map((r) => ({
   id: r.event.id,
@@ -110,7 +95,6 @@ const roomsData: DashboardRoomData[] = activeRooms.map((room) => ({
       approvedEvents: Number(approvedEvents),
       totalAttendees: Number(totalAttendees),
       totalEvaluations,
-      ikmPercentage,
     }}
     recentEvents={recentEvents}
     roomsData={roomsData}

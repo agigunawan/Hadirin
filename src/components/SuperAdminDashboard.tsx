@@ -57,7 +57,6 @@ interface SuperAdminDashboardProps {
     approvedEvents: number;
     totalAttendees: number;
     totalEvaluations: number;
-    ikmPercentage: number;
   };
   recentEvents: DashboardRecentEvent[];
   roomsData: DashboardRoomData[];
@@ -101,7 +100,7 @@ export function SuperAdminDashboard({
 
         <Card className="py-0">
           <CardContent className="p-5 flex items-center gap-4">
-            <div className="w-11 h-11 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/50 dark:border-amber-800/60 dark:text-amber-300 flex items-center justify-center shrink-0">
               <Clock className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -111,7 +110,7 @@ export function SuperAdminDashboard({
               </div>
               <a
                 href="/super-admin/events?status=PENDING"
-                className="text-xs text-amber-700 font-medium hover:underline mt-0.5 inline-block"
+                className="text-xs text-amber-700 dark:text-amber-300 font-medium hover:underline mt-0.5 inline-block"
               >
                 Buka antrean
               </a>
@@ -140,12 +139,12 @@ export function SuperAdminDashboard({
               <Smile className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-medium text-muted-foreground">Indeks Kepuasan (IKM)</div>
+              <div className="text-xs font-medium text-muted-foreground">Evaluasi Kegiatan</div>
               <div className="text-2xl sm:text-[28px] font-bold text-foreground font-mono tabular-nums mt-0.5">
-                {stats.ikmPercentage}%
+                {stats.totalEvaluations}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">
-                Dari {stats.totalEvaluations} responden
+                Masukan peserta tercatat
               </div>
             </div>
           </CardContent>

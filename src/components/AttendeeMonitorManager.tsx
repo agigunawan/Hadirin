@@ -34,7 +34,7 @@ import {
 import { SignatureCanvas } from '@/components/SignatureCanvas';
 import { SwafotoCapture } from '@/components/SwafotoCapture';
 import type { ResolvedConfigFields } from '@/lib/config-fields';
-import { IKM_RATING_META, type EventStatus, type IkmRating } from '@/lib/enums';
+import { type EventStatus } from '@/lib/enums';
 import { toast } from '@/lib/toast';
 import { usePageshowReset } from '@/lib/use-pageshow-reset';
 
@@ -55,7 +55,7 @@ export interface AttendeeRow {
   swafotoData: string | null;
   signatureData: string;
   createdAt: string;
-  evaluationRating: IkmRating | null;
+  hasEvaluation: boolean;
   evaluationFeedback: string | null;
 }
 
@@ -98,7 +98,6 @@ export function AttendeeMonitorManager({
 
   const [fullName, setFullName] = useState('');
   const [nipOrId, setNipOrId] = useState('');
-  const [isInternal, setIsInternal] = useState(true);
   const [gender, setGender] = useState('LAKI_LAKI');
   const [agency, setAgency] = useState('');
   const [position, setPosition] = useState('');
@@ -116,9 +115,8 @@ export function AttendeeMonitorManager({
     setEditing(null);
     setFullName('');
     setNipOrId('');
-    setIsInternal(true);
     setGender('LAKI_LAKI');
-    setAgency('BBKK Tanjung Priok');
+    setAgency('');
     setPosition('');
     setPhone('');
     setAddress('');
@@ -136,7 +134,6 @@ export function AttendeeMonitorManager({
     setEditing(row);
     setFullName(row.fullName ?? '');
     setNipOrId(row.nipOrId ?? '');
-    setIsInternal(row.isInternal);
     setGender(row.gender ?? 'LAKI_LAKI');
     setAgency(row.agency ?? '');
     setPosition(row.position ?? '');
@@ -198,7 +195,7 @@ export function AttendeeMonitorManager({
             href={`/api/events/${encodeURIComponent(event.id)}/export-pdf`}
             data-astro-reload
             data-astro-prefetch="false"
-            className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-lg bg-red-50 text-destructive border border-destructive/20 text-xs font-semibold hover:bg-red-100"
+            className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-lg bg-red-50 text-destructive border border-destructive/20 text-xs font-semibold hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60"
           >
             <FileText className="w-4 h-4" />
             Export PDF SPJ
@@ -232,9 +229,6 @@ export function AttendeeMonitorManager({
                       {row.nipOrId || '-'}
                     </div>
                   </div>
-                  <Badge variant="outline">
-                    {row.isInternal ? 'Internal' : 'Eksternal'}
-                  </Badge>
                 </div>
 
                 <div className="text-xs text-muted-foreground space-y-0.5">
@@ -246,16 +240,21 @@ export function AttendeeMonitorManager({
 
                 <div className="flex flex-wrap gap-1.5">
                   {row.bankAccountNo && (
-                    <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200">
+                    <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
                       Transport: {row.bankName || 'Rekening'}
                     </Badge>
                   )}
-                  {row.evaluationRating && (
+                  {row.hasEvaluation && (
                     <Badge variant="outline" className="bg-accent text-accent-foreground border-primary/20">
-                      IKM: {IKM_RATING_META[row.evaluationRating]?.label ?? row.evaluationRating}
+                      Evaluasi Kegiatan
                     </Badge>
                   )}
                 </div>
+                {row.evaluationFeedback && (
+                  <p className="text-xs text-muted-foreground bg-muted/50 rounded-md px-2.5 py-1.5 border border-border">
+                    {row.evaluationFeedback}
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border">
                   <Button
@@ -313,7 +312,7 @@ export function AttendeeMonitorManager({
             <TableRow className="bg-muted/60">
               <TableHead>Peserta</TableHead>
               <TableHead>Instansi &amp; Jabatan</TableHead>
-              <TableHead>Bukti &amp; IKM</TableHead>
+              <TableHead>Bukti &amp; Evaluasi</TableHead>
               <TableHead>Waktu Hadir</TableHead>
               <TableHead className="text-right">Aksi</TableHead>
             </TableRow>
@@ -333,16 +332,13 @@ export function AttendeeMonitorManager({
                     <div className="text-xs font-mono text-muted-foreground mt-0.5">
                       {row.nipOrId || '-'}
                     </div>
-                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                      <Badge variant="outline">
-                        {row.isInternal ? 'Internal' : 'Eksternal'}
-                      </Badge>
-                      {row.bankAccountNo && (
-                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200">
+                    {row.bankAccountNo && (
+                      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
                           Transport: {row.bankName || 'Rekening'}
                         </Badge>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </TableCell>
 
                   <TableCell className="align-top text-xs whitespace-normal">
@@ -375,12 +371,17 @@ export function AttendeeMonitorManager({
                           Swafoto
                         </Button>
                       )}
-                      {row.evaluationRating && (
+                      {row.hasEvaluation && (
                         <Badge variant="outline" className="bg-accent text-accent-foreground border-primary/20">
-                          IKM: {IKM_RATING_META[row.evaluationRating]?.label ?? row.evaluationRating}
+                          Evaluasi Terisi
                         </Badge>
                       )}
                     </div>
+                    {row.evaluationFeedback && (
+                      <p className="text-xs text-muted-foreground mt-1.5 whitespace-normal line-clamp-2 max-w-xs">
+                        {row.evaluationFeedback}
+                      </p>
+                    )}
                   </TableCell>
 
                   <TableCell className="align-top text-xs font-mono text-muted-foreground">
@@ -477,7 +478,7 @@ export function AttendeeMonitorManager({
             className="space-y-4"
           >
             {modalError && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-medium">
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800/60 dark:text-red-200 text-xs font-medium">
                 {modalError}
               </div>
             )}
@@ -510,31 +511,17 @@ export function AttendeeMonitorManager({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Kategori</Label>
-                <select
-                  name="is_internal"
-                  value={isInternal ? '1' : '0'}
-                  onChange={(e) => setIsInternal(e.target.value === '1')}
-                  className="w-full h-10 rounded-lg border border-input bg-card px-3 text-sm"
-                >
-                  <option value="1">Internal BBKK</option>
-                  <option value="0">Eksternal</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Jenis Kelamin</Label>
-                <select
-                  name="gender"
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-input bg-card px-3 text-sm"
-                >
-                  <option value="LAKI_LAKI">Laki-laki</option>
-                  <option value="PEREMPUAN">Perempuan</option>
-                </select>
-              </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Jenis Kelamin</Label>
+              <select
+                name="gender"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className="w-full h-10 rounded-lg border border-input bg-card px-3 text-sm"
+              >
+                <option value="LAKI_LAKI">Laki-laki</option>
+                <option value="PEREMPUAN">Perempuan</option>
+              </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -684,7 +671,7 @@ export function AttendeeMonitorManager({
             <DialogTitle>Tanda Tangan: {previewSig?.fullName || '-'}</DialogTitle>
           </DialogHeader>
           {previewSig && (
-            <div className="p-4 bg-muted/40 rounded-lg border border-border">
+            <div className="p-4 bg-white rounded-lg border border-border">
               <img
                 src={previewSig.signatureData}
                 alt="Tanda tangan"

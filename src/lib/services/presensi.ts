@@ -3,9 +3,14 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
 import { attendees, auditLogs, evaluations } from '@/db/schema';
-import type { ResolvedConfigFields } from '@/lib/config-fields';
-import { IKM_RATINGS, stripHtmlTags, type IkmRating } from '@/lib/enums';
-import { getGeofenceConfig, parseCoordinates, verifyLocation } from '@/lib/geofence';
+import type { EventGeofenceConfig, ResolvedConfigFields } from '@/lib/config-fields';
+import { stripHtmlTags } from '@/lib/enums';
+import {
+  getGeofenceConfig,
+  parseCoordinates,
+  verifyEventGeofence,
+  verifyLocation,
+} from '@/lib/geofence';
 
 const DATA_URI_IMAGE_REGEX = /^data:image\/(png|jpe?g);base64,/;
 
@@ -20,10 +25,18 @@ export async function submitPresensiAttendance(params: {
   eventId: string;
   eventTitle: string;
   configFields: ResolvedConfigFields;
+  eventGeofence?: EventGeofenceConfig | null;
   formData: FormData;
   ipAddress: string;
 }): Promise<PresensiSubmissionResult> {
-  const { eventId, eventTitle, configFields, formData, ipAddress } = params;
+  const {
+    eventId,
+    eventTitle,
+    configFields,
+    eventGeofence = null,
+    formData,
+    ipAddress,
+  } = params;
   const getStr = (key: string) => String(formData.get(key) ?? '').trim();
   const getSanitized = (key: string) => stripHtmlTags(getStr(key));
 
@@ -51,10 +64,16 @@ export async function submitPresensiAttendance(params: {
   const hasTransport = configFields.transport.enabled && oldValues.has_transport === '1';
 
   const geoConfig = await getGeofenceConfig();
-  const isGeofenceEnforced = Boolean(geoConfig.is_enabled && geoConfig.enforce_restriction);
+  const isEventGeoConfigured = eventGeofence !== null;
+  const isGeofenceEnforced = isEventGeoConfigured
+    ? eventGeofence.enabled
+    : Boolean(geoConfig.is_enabled && geoConfig.enforce_restriction);
+  const isStrictMode = isEventGeoConfigured
+    ? eventGeofence.enabled
+    : Boolean(geoConfig.strict_mode);
   const coordinatesRequired =
     (configFields.coordinates.enabled && configFields.coordinates.required) ||
-    (isGeofenceEnforced && geoConfig.strict_mode);
+    (isGeofenceEnforced && isStrictMode);
 
   const errors: string[] = [];
 
@@ -119,8 +138,15 @@ export async function submitPresensiAttendance(params: {
   if (errors.length === 0 && isGeofenceEnforced) {
     const parsed = parseCoordinates(oldValues.coordinates);
     if (!parsed) {
-      if (geoConfig.strict_mode || oldValues.coordinates) {
-        errors.push('Koordinat GPS perangkat tidak valid untuk verifikasi lokasi kerja.');
+      if (isStrictMode || oldValues.coordinates) {
+        errors.push('Koordinat GPS perangkat tidak valid untuk verifikasi kunci lokasi kegiatan.');
+      }
+    } else if (eventGeofence?.enabled) {
+      const check = await verifyEventGeofence(parsed.lat, parsed.lng, eventGeofence);
+      if (!check.isValid) {
+        errors.push(
+          `Presensi ditolak karena posisi Anda berada di luar radius lokasi kegiatan. Jarak Anda ${check.distanceMeters} meter dari ${check.targetName} (maksimal ${check.allowedRadius} meter).`
+        );
       }
     } else {
       const verification = await verifyLocation(parsed.lat, parsed.lng);
@@ -187,10 +213,11 @@ export async function submitPresensiAttendance(params: {
 }
 
 const surveySchema = z.object({
-  rating: z.enum(IKM_RATINGS, {
-    message: 'Pilih salah satu tingkat kepuasan layanan.',
-  }),
-  feedback: z.string().max(1000).optional(),
+  feedback: z
+    .string()
+    .trim()
+    .min(1, 'Tuliskan evaluasi, kritik, atau saran Anda terlebih dahulu.')
+    .max(1000, 'Evaluasi kegiatan maksimal 1000 karakter.'),
 });
 
 export async function submitPresensiSurvey(params: {
@@ -202,31 +229,32 @@ export async function submitPresensiSurvey(params: {
   ipAddress: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const parsed = surveySchema.safeParse({
-    rating: String(params.formData.get('rating') ?? '').trim(),
     feedback: stripHtmlTags(String(params.formData.get('feedback') ?? '')),
   });
 
   if (!parsed.success) {
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? 'Pilih salah satu tingkat kepuasan layanan.',
+      error:
+        parsed.error.issues[0]?.message ??
+        'Tuliskan evaluasi, kritik, atau saran Anda terlebih dahulu.',
     };
   }
 
-  const rating: IkmRating = parsed.data.rating;
-  const feedback = parsed.data.feedback || null;
+  const feedback = parsed.data.feedback;
 
   await db.transaction(async (tx) => {
+    // Store neutral marker in existing NOT NULL rating column without requiring a destructive migration.
     await tx.insert(evaluations).values({
       id: crypto.randomUUID(),
       attendeeId: params.attendeeId,
-      rating,
+      rating: 'SUBMITTED',
       feedback,
     });
 
     await tx.insert(auditLogs).values({
-      action: 'SUBMIT_IKM',
-      detail: `Peserta ${params.attendeeName || 'Peserta'} mengisi penilaian IKM untuk kegiatan '${params.eventTitle}'`,
+      action: 'SUBMIT_EVALUASI',
+      detail: `Peserta ${params.attendeeName || 'Peserta'} mengisi Evaluasi Kegiatan untuk '${params.eventTitle}'`,
       username: params.attendeeNip || params.attendeeName || 'Guest',
       ipAddress: params.ipAddress,
     });
